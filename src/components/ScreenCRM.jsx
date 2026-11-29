@@ -501,7 +501,7 @@ export function ModalDeal(p){
   // To ona — a nie bieżąca wycena — jest podstawą rozliczenia, więc późniejsza zmiana
   // (np. zamiennik tkaniny z magazynu) nie rusza kwoty drugiej faktury.
   var sfq=useState(d.invoiced_quote||null),frozenQuote=sfq[0],setFrozenQuote=sfq[1];
-  var billTotal=(frozenQuote&&+frozenQuote.total>0)?+frozenQuote.total:clientTotal;
+  // (billTotal — podstawa rozliczenia — liczymy niżej, po kwocie z wysłanej oferty.)
   // Wycena faktycznie wysłana/wygenerowana dla klienta = najnowsza oferta z tabeli offers.
   // Kwota na ofercie: total_gross (pozycje + montaż) − rabat − koszt wizyty (migracja 0073),
   // czyli to samo "Razem", które klient widział w PDF/mailu. Karta deala liczy "bieżącą" wycenę
@@ -530,6 +530,12 @@ export function ModalDeal(p){
     });
   }
   var sentTotal=sentOffer?Math.max(0,roundTo10((+sentOffer.total_gross||0)-(+sentOffer.discount_amount||0)-(+sentOffer.visit_fee||0))):0;
+  // Podstawa rozliczenia: 1) wycena zamrożona przy pierwszej fakturze; 2) gdy jej brak (zlecenia sprzed
+  // migracji 0065) a faktury już są — kwota z wysłanej oferty, bo to ją klient zna i od niej liczone było
+  // pierwsze 50%; 3) w ostateczności bieżąca wycena z karty. Bez 2) późniejsza zmiana wyceny zaniżała
+  // drugą fakturę (np. 1460 zł z oferty → reszta 380 zamiast 730).
+  var billFromSent=!frozenQuote&&sentTotal>0&&!!billInvoices&&billInvoices.length>0;
+  var billTotal=(frozenQuote&&+frozenQuote.total>0)?+frozenQuote.total:(billFromSent?sentTotal:clientTotal);
   // Pierwsza faktura (jeszcze bez zamrożonej wyceny): gdy kwota wysłana różni się od bieżącej,
   // domyślnie liczymy od wysłanej — klient dostał ją mailem i tę zna.
   var sbp=useState("sent"),basisPick=sbp[0],setBasisPick=sbp[1];
@@ -2049,14 +2055,14 @@ export function ModalDeal(p){
               ce("div",{style:{fontSize:11,color:"var(--t2)",lineHeight:1.6,marginTop:4}},
                 "Zafakturowano: ",ce("b",null,billFmt(billInvoiced)),
                 " · Wpłacono: ",ce("b",null,billFmt(billPaid)),
-                billTotal>0?ce("span",null," · Wycena"+(frozenQuote?" (podstawa faktur)":"")+": ",ce("b",null,billFmt(billTotal))):null,
+                billTotal>0?ce("span",null," · Wycena"+(frozenQuote?" (podstawa faktur)":(billFromSent?" (z wysłanej oferty)":""))+": ",ce("b",null,billFmt(billTotal))):null,
                 billRemaining!==null?ce("span",null," · Do zafakturowania: ",ce("b",{style:{color:billRemaining>10?"var(--red, #ef4444)":"var(--gr)"}},billFmt(billRemaining))):null
               ),
-              (!frozenQuote&&clientTotal>0)?ce("button",{onClick:function(){
-                if(confirm("Zapisać bieżącą wycenę ("+clientTotal.toLocaleString("pl-PL")+" zł) jako stałą podstawę faktur tego zlecenia?"))
-                  freezeQuote(buildQuoteSnapshot(billList[0]&&billList[0].number));
+              (!frozenQuote&&billTotal>0)?ce("button",{onClick:function(){
+                if(confirm("Zapisać "+(billFromSent?"kwotę z wysłanej oferty":"bieżącą wycenę")+" ("+billTotal.toLocaleString("pl-PL")+" zł) jako stałą podstawę faktur tego zlecenia?"))
+                  freezeQuote(buildQuoteSnapshot(billList[0]&&billList[0].number,billFromSent));
               },style:{marginTop:4,padding:"7px",borderRadius:9,border:"1px dashed var(--bd2)",background:"transparent",color:"var(--t2)",
-                fontSize:11,fontWeight:700,cursor:"pointer"}},"🔒 Zapisz bieżącą wycenę jako podstawę faktur"):null,
+                fontSize:11,fontWeight:700,cursor:"pointer"}},billFromSent?"🔒 Zapisz kwotę z oferty jako podstawę faktur":"🔒 Zapisz bieżącą wycenę jako podstawę faktur"):null,
               canIssueSecond?ce("button",{onClick:issueSecondHalf,disabled:billBusy,
                 style:{marginTop:4,padding:"9px",borderRadius:9,border:"none",background:"var(--t1)",color:"#fff",
                   fontSize:12,fontWeight:700,cursor:billBusy?"not-allowed":"pointer",opacity:billBusy?0.6:1}},
