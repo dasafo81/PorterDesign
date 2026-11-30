@@ -97,6 +97,18 @@ export var SYSTEM_TEMPLATES = {
     ]),
     files:[]
   },
+  // Start realizacji dla klienta z fakturą EKO: zamiast potwierdzenia wpłaty (wplata_start) idzie mail
+  // ze szczegółami zamówienia i OWU — bez wzmianki o płatności. Załączniki: zamówienie (PDF) + OWU.
+  eko_start: {
+    label:"Zamówienie, OWU i start realizacji (EKO)", icon:"📦",
+    subject:"Aranżacje okienne - szczegóły zamówienia i rozpoczęcie realizacji",
+    body:J([
+      P("Dzień dobry,"),
+      P("przesyłamy szczegóły zamówienia oraz Ogólne Warunki Umowy (OWU) i przystępujemy do realizacji."),
+      P("Jeśli mieliby Państwo jeszcze jakieś uwagi do zamówienia, mamy 2 dni na wprowadzenie modyfikacji.")
+    ]),
+    files:[]
+  },
   zamowienie_osprzetu: {
     label:"Zamówienie osprzętu", icon:"🔩",
     subject:"Zamówienie osprzętu — {clientName}",
@@ -142,6 +154,9 @@ export var TEMPLATE_USAGE = {
   wplata_start:{
     where:"CRM, karta deala → Start realizacji → ✉ Wyślij (potwierdzenie wpłaty i informacja o rozpoczęciu realizacji).",
     vars:"{wplata}, {terminZdanie}"},
+  eko_start:{
+    where:"CRM, karta deala → Start realizacji → ✉ Wyślij, gdy klientowi wystawiono fakturę EKO (zamiast potwierdzenia wpłaty; zamówienie PDF i OWU dołączają się automatycznie).",
+    vars:"brak (treść bez zmiennych)"},
   zamowienie_osprzetu:{
     where:"Podgląd zamówienia osprzętu → Wyślij mailem.",
     vars:"{clientName}"},
@@ -159,7 +174,7 @@ export var TEMPLATE_USAGE = {
 // Szablony wywoływane tylko przez aplikację: zawierają zmienne, które znają wyłącznie
 // te przepływy, więc nie pokazujemy ich w liście zwykłej wiadomości w Poczcie.
 export var HIDDEN_IN_COMPOSE = {
-  faktura:1, ponaglenie:1, faktura_zaliczkowa:1, wycena_eko_owu:1, wplata_start:1, zamowienie_osprzetu:1, zamowienie_tkaniny:1
+  faktura:1, ponaglenie:1, faktura_zaliczkowa:1, wycena_eko_owu:1, wplata_start:1, eko_start:1, zamowienie_osprzetu:1, zamowienie_tkaniny:1
 };
 
 // Podstawia {zmienne}. Nieznane zostają bez zmian, puste akapity (zmienna bez wartości) znikają.

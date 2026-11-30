@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, Fragment } from 'react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { sbApi, ksefApi, SB_URL, SB_KEY } from '../lib/supabase.js';
-import { LOGO_SRC, SELLER, mg, calc, getPanelsForProd, roundTo10, costOf, getFabricEffective, buildOfferDetailRows, listSewnItems, planRailScraps } from '../constants/data.js';
+import { LOGO_SRC, SELLER, mg, calc, getPanelsForProd, roundTo10, costOf, getFabricEffective, buildOfferDetailRows, buildOfferPDFHtmlFromRows, listSewnItems, planRailScraps } from '../constants/data.js';
+import { htmlToPdfBase64 } from '../lib/pdf.js';
 import { gcalLogin, gcalLogout, gcalGetToken, gcalHasValidToken, gcalWaitReady, GCAL_CLIENT_ID, GCAL_SCOPES } from '../lib/gcal.js';
 import { montazLinkOrNull, buildMontazPayload } from '../lib/montazShare.js';
 import { renderMontazHtml } from '../../api/_montazView.js';
@@ -414,6 +415,9 @@ export function ModalDeal(p){
   // Mail "potwierdzenie wpłaty i start realizacji": wybrana liczba tygodni realizacji (pamiętana między mailami)
   var smw=useState(readRealizationWeeks),mailWeeks=smw[0],setMailWeeks=smw[1];
   var payTplRef=useRef(null);
+  // Start realizacji dla klienta z fakturą EKO: zamiast potwierdzenia wpłaty idzie mail z zamówieniem + OWU
+  var spe=useState(false),payEko=spe[0],setPayEko=spe[1];
+  var spb=useState(false),payPrepBusy=spb[0],setPayPrepBusy=spb[1];
   // Zaliczka 50% i OWU: faktury kandydujące do wysyłki, wybrana faktura, stan przygotowania maila
   // Podpis z Poczta \u2192 Ustawienia pokazywany w oknie maila (doklejany przy wysy\u0142ce); undefined = \u0142adowanie, null = brak
   var ssig=useState(undefined),mailSig=ssig[0],setMailSig=ssig[1];
@@ -1392,18 +1396,76 @@ export function ModalDeal(p){
     setMailSubject(fillVars(tpl.subject,vars));
     setMailBodyText(dropEmptyParas(fillVars(tpl.body,vars)));
   }
-  function openPaymentStartMail(){
-    if(!cl)return;
-    setMailBusy(false);
-    loadSystemTemplate("wplata_start").then(function(tpl){
-      payTplRef.current=tpl;
-      var weeks=readRealizationWeeks();
-      setMailWeeks(weeks);
+  // Faktura EKO klienta (ta sama reguła co przy wysyłce zamówienia z podglądu: niezanulowana faktura
+  // sprzedażowa EKO). Gdy nie da się sprawdzić w bazie, patrzymy na faktury zlecenia z karty.
+  function clientHasEkoInvoice(){
+    return sbApi.hasEkoInvoice(cl.id).catch(function(){
+      return billList.some(function(x){return x.doc_type==="eko"&&x.status!=="cancelled";});
+    });
+  }
+  // Zamówienie (bez kwot) jako PDF — ten sam dokument co "Zamówienie — podgląd" w Podsumowaniu:
+  // zapisany szkic (ręczne poprawki wierszy i uwagi), a gdy wycena zmieniła się od zapisu — wiersze z bieżącej wyceny.
+  function buildOrderPdfFile(){
+    var baseRows=buildOfferDetailRows(cl);
+    if(!baseRows.length)return Promise.reject(new Error("Brak wycenionych produktów — nie ma z czego zrobić zamówienia."));
+    var draft=cl.offer_draft;
+    var unchanged=draft&&draft.rows&&JSON.stringify(draft.baseRows)===JSON.stringify(baseRows);
+    var vu=draft&&draft.validUntil?new Date(draft.validUntil):null;
+    var html=buildOfferPDFHtmlFromRows(cl,unchanged?draft.rows:baseRows,0,(draft&&draft.notes)||"",(vu&&!isNaN(vu))?vu:null,0,0);
+    if(!html)return Promise.reject(new Error("Brak wycenionych produktów — nie ma z czego zrobić zamówienia."));
+    return htmlToPdfBase64(html).then(function(b64){
+      var bin=atob(b64),bytes=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      return new File([bytes],"Zamówienie - "+(cl.name||"klient")+".pdf",{type:"application/pdf"});
+    });
+  }
+  function openEkoStartMail(){
+    setPayPrepBusy(true);
+    Promise.all([
+      loadSystemTemplate("eko_start"),
+      buildOrderPdfFile(),
+      // brak pliku OWU nie może przejść po cichu (załączniki szablonu są best-effort); hosting potrafi
+      // zwrócić index.html zamiast 404, więc sprawdzamy też typ zawartości
+      fetch(OWU_URL,{cache:"no-store"}).then(function(r){
+        return r.ok&&/pdf/i.test(r.headers.get("content-type")||"");
+      }).catch(function(){return false;})
+    ]).then(function(res){
+      if(!res[2])throw new Error("Brak pliku OWU na serwerze ("+OWU_URL+").");
+      var tpl=res[0],orderFile=res[1];
+      payTplRef.current=null;
+      setPayEko(true);
       setMailErr(null);setMailMsg(null);
-      fillPaymentStartMail(tpl,weeks);
+      setMailSubject(tpl.subject);
+      setMailBodyText(dropEmptyParas(tpl.body));
       setMailTo(cl.email||"");
-      setMailAttachments([]);
+      var ts=Date.now();
+      setMailAttachments([
+        {id:"eko_order_"+ts,name:orderFile.name,size:orderFile.size,type:"upload",file:orderFile},
+        {id:"eko_owu_"+ts,name:OWU_NAME,size:null,type:"template",url:OWU_URL}
+      ]);
       setMailKind("wplata_start");
+    }).catch(function(e){
+      alert("Nie udało się przygotować maila z zamówieniem: "+((e&&e.message)||e));
+    }).finally(function(){setPayPrepBusy(false);});
+  }
+  function openPaymentStartMail(){
+    if(!cl||payPrepBusy)return;
+    setMailBusy(false);
+    setPayPrepBusy(true);
+    clientHasEkoInvoice().then(function(eko){
+      setPayPrepBusy(false);
+      if(eko)return openEkoStartMail();
+      return loadSystemTemplate("wplata_start").then(function(tpl){
+        payTplRef.current=tpl;
+        setPayEko(false);
+        var weeks=readRealizationWeeks();
+        setMailWeeks(weeks);
+        setMailErr(null);setMailMsg(null);
+        fillPaymentStartMail(tpl,weeks);
+        setMailTo(cl.email||"");
+        setMailAttachments([]);
+        setMailKind("wplata_start");
+      });
     });
   }
   // Zmiana liczby tygodni odtwarza treść maila z szablonu (nadpisuje ręczne zmiany w treści)
@@ -2281,9 +2343,10 @@ export function ModalDeal(p){
             sublabel:d.payment_confirm_sent_at?"Wysłano "+new Date(d.payment_confirm_sent_at).toLocaleDateString("pl-PL"):"Wpłata zarejestrowana, zlecenie rusza",
             action:cl?ce("button",{
               onClick:function(ev){ev.stopPropagation();openPaymentStartMail();},
-              title:"Wyślij klientowi potwierdzenie wpłaty i informację o rozpoczęciu realizacji",
+              disabled:payPrepBusy,
+              title:"Wyślij klientowi potwierdzenie wpłaty i informację o rozpoczęciu realizacji (przy fakturze EKO: zamówienie + OWU, bez wzmianki o płatności)",
               style:{flexShrink:0,padding:"6px 10px",borderRadius:8,border:"1px solid var(--violet, #7c3aed)",background:"var(--bg)",color:"var(--violet, #7c3aed)",cursor:"pointer",fontSize:11,fontWeight:600}
-            },d.payment_confirm_sent_at?"✉ Wyślij ponownie":"✉ Wyślij"):null
+            },payPrepBusy?"⏳ Przygotowuję…":(d.payment_confirm_sent_at?"✉ Wyślij ponownie":"✉ Wyślij")):null
           })
         ),
 
@@ -2450,7 +2513,7 @@ export function ModalDeal(p){
           }},"📤"),
           ce("div",{style:{flex:1,minWidth:0}},
             ce("div",{style:{fontSize:15,fontWeight:800,color:"var(--t1)"}},
-              mailKind==="opinia"?"Prośba o opinię":mailKind==="zaliczka"?"Faktura zaliczkowa i OWU":mailKind==="faktura"?(billMailIdx===0?"Faktura zaliczkowa i OWU":"Faktura dla klienta"):mailKind==="ponaglenie"?"Ponaglenie do zapłaty":mailKind==="wplata_start"?"Potwierdzenie wpłaty i start realizacji":"Instrukcja prania i czyszczenia"
+              mailKind==="opinia"?"Prośba o opinię":mailKind==="zaliczka"?"Faktura zaliczkowa i OWU":mailKind==="faktura"?(billMailIdx===0?"Faktura zaliczkowa i OWU":"Faktura dla klienta"):mailKind==="ponaglenie"?"Ponaglenie do zapłaty":mailKind==="wplata_start"?(payEko?"Zamówienie, OWU i start realizacji":"Potwierdzenie wpłaty i start realizacji"):"Instrukcja prania i czyszczenia"
             ),
             ce("div",{style:{fontSize:12,color:"var(--t3)",marginTop:1}},"Wysyłka z Twojej skrzynki ("+mailProviderLabel()+")")
           ),
@@ -2468,7 +2531,7 @@ export function ModalDeal(p){
             ce("div",{style:{fontSize:11,color:"var(--t3)",marginTop:5}},
               "Możesz dodać kilka adresów oddzielając przecinkiem — np. mąż/żona klientki")
           ),
-          mailKind==="wplata_start"?ce("div",null,
+          mailKind==="wplata_start"&&!payEko?ce("div",null,
             ce("label",{style:{fontSize:11,fontWeight:700,letterSpacing:"0.07em",color:"var(--t2)",textTransform:"uppercase",display:"block",marginBottom:6}},"Czas realizacji"),
             ce("select",{value:String(mailWeeks),onChange:function(ev){changePaymentWeeks(ev.target.value);},style:INP},
               deadline?ce("option",{value:"deadline"},"Data z deadline'u karty ("+fmtDate(deadline)+")"):null,
