@@ -917,7 +917,8 @@ export function App(p){
   //   curtainMars:"1.50", roletaFabric:{from,to}, roletaColor:{from,to},
   //   roletaModel:"relax"|"print"|"back"|"front"|"cascade"|"duo",
   //   jzColor:{jt,from,to}, prestigeColor:<v z PRESTIGE_KOLORY>,
-  //   kdColor:<id z KD_KOLORY>, szynaBrand:""|"msigma", clearMp:true
+  //   kdColor:<id z KD_KOLORY>, szynaBrand:""|"msigma",
+  //   karnElBrand:"premium"|"somfy" (karnisz / prestige_round / prestige_square), clearMp:true
   // Kolejna "rzecz do wariowania" = nowe pole w ops + nowy warunek tutaj, bez
   // ruszania reszty (patrz też ModalVariantAdvisor w ModalRoom.jsx).
   function applyVariantAdvisor(roomIds,ops){
@@ -979,6 +980,29 @@ export function App(p){
             }
             if(pr.type==="szyna"&&ops.szynaBrand!=null){
               next=mg(next,{c:mg(next.c||{},{ksBrand:ops.szynaBrand})});
+            }
+            if(ops.karnElBrand&&(pr.type==="karnisz"||pr.type==="prestige_round"||pr.type==="prestige_square")){
+              // Marka karnisza elektrycznego (c.kBrand). Pozycje bez kBrand to stare "premium"
+              // (jak w ProdCard.curBrand) — przy celu "premium" nic nie zmieniamy.
+              var curKB=(next.c&&next.c.kBrand)==="somfy"?"somfy":"premium";
+              if(curKB!==ops.karnElBrand){
+                var oldC=next.c||{};
+                var nc=Object.assign({},oldC);
+                // Pola zależne od marki (napęd, piloty, centralka, ładowarka...) mają inne
+                // listy wartości w Premium i Somfy — nieprzeniesione po cichu wypadałyby z ceny.
+                ["plNap","plKolor","plPilot","plPilotKolor","plPrzel","plCentralka",
+                 "mdNap","mdSlim","mdKolor","mdPodtynk","mdPilot","mdScienny","mdPrzel","mdCentralka",
+                 "pn","pp","pcn","lad"].forEach(function(k){delete nc[k];});
+                nc.kBrand=ops.karnElBrand;
+                if(pr.type==="karnisz"){
+                  // Premium Line ma szynę SLIM w cenie bazowej — w MD Line to dopłata, więc ją włączamy.
+                  if(ops.karnElBrand==="somfy"){nc.mdSlim=true;nc.mdKolor=oldC.plKolor||"bialy";}
+                  else{nc.plKolor=(oldC.mdSlim&&oldC.mdKolor)||"bialy";}
+                }
+                var np=Object.assign({},next.par||{});
+                ["plPilotQty","plPrzelQty","mdPilotQty","mdScQty","mdPrzelQty","mdWspQty"].forEach(function(k){delete np[k];});
+                next=mg(next,{c:nc,par:np});
+              }
             }
             if(ops.clearMp){
               next=mg(next,{mp:null});

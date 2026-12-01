@@ -167,6 +167,9 @@ export function ModalVariantAdvisor(p){
   var sBrandOn=useState(false),brandOn=sBrandOn[0],setBrandOn=sBrandOn[1];
   var sBrandTo=useState(""),brandTo=sBrandTo[0],setBrandTo=sBrandTo[1];
 
+  var sKelOn=useState(false),kelOn=sKelOn[0],setKelOn=sKelOn[1];
+  var sKelTo=useState("somfy"),kelTo=sKelTo[0],setKelTo=sKelTo[1];
+
   var sClearMpOn=useState(false),clearMpOn=sClearMpOn[0],setClearMpOn=sClearMpOn[1];
 
   var allFabrics=getAllFabrics();
@@ -220,6 +223,7 @@ export function ModalVariantAdvisor(p){
     (prestOn&&prestTo)||
     (kdOn&&kdTo)||
     brandOn||
+    (kelOn&&kelTo)||
     clearMpOn
   );
 
@@ -243,6 +247,7 @@ export function ModalVariantAdvisor(p){
     if(prestOn&&prestTo)ops.prestigeColor=prestTo;
     if(kdOn&&kdTo)ops.kdColor=kdTo;
     if(brandOn)ops.szynaBrand=brandTo;
+    if(kelOn&&kelTo)ops.karnElBrand=kelTo;
     if(clearMpOn)ops.clearMp=true;
     p.onApply(selectedIds,ops);
     p.onClose();
@@ -345,6 +350,13 @@ export function ModalVariantAdvisor(p){
       ),
       section("Zmień markę Szyny KS (wszystkie Szyny KS)",brandOn,setBrandOn,
         fixedSelect(brandTo,setBrandTo,[{v:"",l:"KS (standard)"},{v:"msigma",l:"mSigma"}])
+      ),
+      section("Zmień markę karnisza elektrycznego (Premium Line / MD Line / Prestige)",kelOn,setKelOn,
+        ce(Fragment,null,
+          fixedSelect(kelTo,setKelTo,[{v:"premium",l:"Premium Line (A-OK)"},{v:"somfy",l:"Somfy (MD Line / Prestige Somfy)"}]),
+          ce("div",{style:{fontSize:10,color:"var(--t3)",marginTop:6,lineHeight:1.5}},
+            "Dotyczy Premium Line / MD Line oraz Prestige Round/Square. Długość, ilość, gięcia, kolor i WAVE zostają. Napęd, piloty, centralka i inne akcesoria wracają do domyślnych dla nowej marki — sprawdź je w karcie produktu. Forest Shuttle bez zmian. Prestige Somfy ma cennik do 10 m.")
+        )
       ),
 
       groupTitle("Inne"),
