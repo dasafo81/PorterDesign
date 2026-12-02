@@ -38,6 +38,7 @@ import {
   PLISA_FABRICS, PLISA_OSPRZET_KOLORY, PLISA_FABRIC_IMAGES, PLISA_SL_OSPRZET_KOLORY, PLISA_GR_LABEL, plisaFabricList,
   calc, tapetaCalc, formatPLN, getPanelsForProd, pillowFabricMetry, pillowFabricLayout, pillowSizeTier, pillowSewPrice,
   PILLOW_SIZES, PILLOW_MODELS, PILLOW_INSERTS, PILLOW_TRIM_SEW, jzLookup,
+  CURTAIN_TRIM_SEW, CURTAIN_TIEBACKS, curtainTrimMb,
   BEDSPREAD_MODELS, BEDSPREAD_FILL, BEDSPREAD_TRIMS, bedspreadModel, bedspreadFabricLayout, bedspreadFabricMetry,
   lookup, mg, roundTo10, rrzLookup, arcGeom
 } from '../constants/data.js';
@@ -1080,18 +1081,24 @@ export function ProdCard(p){
       )
     );
 
-    // ── Wysokość haczyka/ryszki (stepper z ołówkiem) ──────────────────
-    var haczVal=c.wysokosc_haczyka!=null?c.wysokosc_haczyka:2.5;
+    // ── Wysokość haczyka/ryszki — OPCJONALNA (puste = brak na drukach) ─────────
+    var haczRaw=c.wysokosc_haczyka!=null?c.wysokosc_haczyka:"";
+    var haczNum=+String(haczRaw).replace(",",".")||0;
     var haczSection=ce("div",{style:{marginTop:0}},
-      ce(Fld,{label:"WYSOKO\u015a\u0106 HACZYKA / RYSZKI"},
+      ce(Fld,{label:"WYSOKO\u015a\u0106 HACZYKA / RYSZKI (opcjonalnie)"},
         ce("div",{style:{display:"flex",alignItems:"center",border:"1.5px solid var(--bd2)",borderRadius:10,overflow:"hidden",minHeight:44,background:"var(--bg)",maxWidth:176}},
-          ce("button",{onClick:function(){if(haczVal>=0.5)sc("wysokosc_haczyka",Math.round((haczVal-0.5)*10)/10);},style:{width:40,height:44,border:"none",background:"none",fontSize:18,cursor:"pointer",color:"var(--t2)"}},"−"),
+          ce("button",{onClick:function(){if(haczNum>0.5)sc("wysokosc_haczyka",Math.round((haczNum-0.5)*10)/10);else sc("wysokosc_haczyka",null);},style:{width:40,height:44,border:"none",background:"none",fontSize:18,cursor:"pointer",color:"var(--t2)"}},"\u2212"),
           ce("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",flex:1,gap:4,fontSize:17,color:"var(--t1)",fontWeight:500}},
             ce("span",{style:{fontSize:13,color:"var(--t2)",marginRight:2}},"\u270f\ufe0f"),
-            ce("input",{type:"text",inputMode:"numeric",step:"0.5",value:haczVal,onChange:function(ev){sc("wysokosc_haczyka",+ev.target.value||0);},style:{width:44,border:"none",background:"transparent",textAlign:"center",fontSize:17,outline:"none",fontWeight:500}}),
-            ce("span",{style:{color:"var(--t3)",fontSize:14}},"cm")
+            ce("input",{type:"text",inputMode:"decimal",placeholder:"brak",value:haczRaw,onChange:function(ev){
+              var v=ev.target.value;
+              if(v==="")sc("wysokosc_haczyka",null);
+              else if(/[.,]$/.test(v))sc("wysokosc_haczyka",v);
+              else{var n=+v.replace(",",".");sc("wysokosc_haczyka",n>0?n:null);}
+            },style:{width:44,border:"none",background:"transparent",textAlign:"center",fontSize:17,outline:"none",fontWeight:500}}),
+            haczNum>0?ce("span",{style:{color:"var(--t3)",fontSize:14}},"cm"):null
           ),
-          ce("button",{onClick:function(){sc("wysokosc_haczyka",Math.round((haczVal+0.5)*10)/10);},style:{width:40,height:44,border:"none",background:"none",fontSize:18,cursor:"pointer",color:"var(--t2)"}},"+" )
+          ce("button",{onClick:function(){sc("wysokosc_haczyka",haczNum>0?Math.round((haczNum+0.5)*10)/10:2.5);},style:{width:40,height:44,border:"none",background:"none",fontSize:18,cursor:"pointer",color:"var(--t2)"}},"+" )
         )
       )
     );
@@ -1114,8 +1121,8 @@ export function ProdCard(p){
     var bottomType=c.bottomType||"single";
     var bottomSection=ce("div",{style:{marginTop:4}},
       ce("label",{style:{fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:6}},"TYP DO\u0141U"),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:10}},
-        [{key:"single",label:"Pojedynczy"},{key:"double",label:"Podw\xf3jny"},{key:"overlock",label:"Overlock"},{key:"tape",label:"O\u0142owianka"},{key:"pasmanteria",label:"Pasmanteria"}].map(function(bt){
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:8,marginBottom:10}},
+        [{key:"single",label:"Pojedynczy"},{key:"double",label:"Podw\xf3jny"},{key:"overlock",label:"Overlock"},{key:"tape",label:"O\u0142owianka"}].concat(bottomType==="pasmanteria"?[{key:"pasmanteria",label:"Pasmanteria (stary wyb\u00f3r)"}]:[]).map(function(bt){
           var isA=bottomType===bt.key;
           return ce("button",{key:bt.key,onClick:function(){sc("bottomType",bt.key);},style:{padding:"10px 8px",borderRadius:10,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",textAlign:"center",transition:"all .18s"}},
             isA?"\u2713 "+bt.label:bt.label
@@ -1252,7 +1259,44 @@ export function ProdCard(p){
 
       // SEKCJA 4: Wykończenie
       model?ce(Section,{num:"4",title:"Wyko\u0144czenie"},
-        bottomSection
+        bottomSection,
+        (function(){
+          // DODATKI: pasmanteria (boki / d\u00f3\u0142 / g\u00f3ra) + podpi\u0119cie. Typ do\u0142u to osobna rzecz (wy\u017cej).
+          var tm=curtainTrimMb(mg(prod,{panels:getPanelsForProd(prod)}));
+          var fm=function(n){return String(n).replace(".",",");};
+          var sides=[
+            {k:"pasmBoki",label:"Boki",hint:"2 \u00d7 wysoko\u015b\u0107 ka\u017cdej sztuki",mb:tm.boki},
+            {k:"pasmDol",label:"D\u00f3\u0142",hint:"szeroko\u015b\u0107 przed marszczeniem",mb:tm.dol},
+            {k:"pasmGora",label:"G\u00f3ra",hint:"jak d\u00f3\u0142",mb:tm.gora}
+          ];
+          var anyTrim=sides.some(function(x){return c[x.k]==="tak";});
+          return ce("div",{style:{marginTop:16,paddingTop:14,borderTop:"1px solid var(--bd3)",display:"flex",flexDirection:"column",gap:14}},
+            ce("div",null,
+              ce("label",{style:{fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:6}},"DODATKI \u2014 PASMANTERIA"),
+              ce("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px 28px"}},
+                sides.map(function(x){
+                  return ce("label",{key:x.k,style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",padding:"6px 0",fontSize:15,color:"var(--t1)"}},
+                    ce("input",{type:"checkbox",checked:c[x.k]==="tak",onChange:function(ev){sc(x.k,ev.target.checked?"tak":undefined);},style:{width:20,height:20,cursor:"pointer",accentColor:"var(--t1)"}}),
+                    ce("span",null,x.label),
+                    ce("span",{style:{fontSize:12,color:"var(--t3)"}},c[x.k]==="tak"&&x.mb>0?fm(x.mb)+" mb":"("+x.hint+")")
+                  );
+                })
+              ),
+              anyTrim?ce("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:"8px 22px",marginTop:8}},
+                ce(Fld,{label:"WARTO\u015a\u0106 PASMANTERII (z\u0142/mb)",noMb:true},ce("input",{type:"text",inputMode:"decimal",value:c.pasmKoszt!=null?c.pasmKoszt:"",onChange:function(ev){sc("pasmKoszt",ev.target.value===""?null:ev.target.value);},placeholder:"wpisz r\u0119cznie",style:Object.assign({},IST,{width:180})})),
+                ce("div",{style:{fontSize:13,color:"var(--t2)",paddingBottom:10}},
+                  tm.total>0?("Razem "+fm(tm.total)+" mb \u00d7 "+CURTAIN_TRIM_SEW[1]+" z\u0142 wszycia"+((+String(c.pasmKoszt==null?"":c.pasmKoszt).replace(",","."))>0?" + pasmanteria":"")):"Wpisz wymiary zas\u0142ony, \u017ceby policzy\u0107 metry."
+                )
+              ):null,
+              ce("div",{style:{fontSize:12,color:"var(--t3)",marginTop:4}},"Wszycie pasmanterii: "+CURTAIN_TRIM_SEW[1]+" z\u0142/mb dla klienta. Warto\u015b\u0107 samej pasmanterii wpisz r\u0119cznie.")
+            ),
+            ce(Fld,{label:"PODPI\u0118CIE"},
+              ce(Chips,{items:[ce(Chip,{key:"_none",label:"Brak",active:!c.podpiecie,onClick:function(){sc("podpiecie",undefined);}})].concat(CURTAIN_TIEBACKS.map(function(t){
+                return ce(Chip,{key:t.id,label:t.label,active:c.podpiecie===t.id,onClick:function(){sc("podpiecie",t.id);}});
+              }))})
+            )
+          );
+        })()
       ):null
     );
 

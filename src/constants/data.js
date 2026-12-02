@@ -6735,6 +6735,43 @@ export function lookup(val,obj){
   return {p:obj[k],k:k};
 }
 
+// ── DODATKI ZASŁON / FIRAN: pasmanteria i podpięcie ─────────────────────────────
+// Pasmanteria (na zasadach z poduszek): boki = 2 × wysokość każdej sztuki, dół i góra = szerokość
+// sztuki przed marszczeniem (pn.w). Wycena = mb × wszycie (20 zł/mb dla klienta, 10 zł nasz koszt)
+// + mb × wartość pasmanterii wpisana ręcznie (c.pasmKoszt, zł/mb).
+export const CURTAIN_TRIM_SEW=[10,20];
+export const CURTAIN_TIEBACKS=[{id:"proste",label:"Proste"},{id:"bananowe",label:"Bananowe"}];
+export function curtainTrimMb(p){
+  var c=p.c||{},par=p.par||{};
+  var panels=(p.panels&&p.panels.length)?p.panels:getPanelsForProd(p);
+  var hCm=+par.hCm||0,sides=0,width=0;
+  panels.forEach(function(pn){
+    var pw=+pn.w||0;if(!pw)return;
+    sides+=2*(+pn.h||hCm)/100;width+=pw/100;
+  });
+  var r2=function(n){return Math.round(n*100)/100;};
+  var boki=c.pasmBoki==="tak"?r2(sides):0,dol=c.pasmDol==="tak"?r2(width):0,gora=c.pasmGora==="tak"?r2(width):0;
+  return {boki:boki,dol:dol,gora:gora,total:r2(boki+dol+gora)};
+}
+// Opis do druków: "boki, dół (8 mb)" albo "" gdy brak pasmanterii.
+export function curtainTrimLabel(p){
+  var t=curtainTrimMb(p),bits=[];
+  if(t.boki>0)bits.push("boki");
+  if(t.dol>0)bits.push("d\u00f3\u0142");
+  if(t.gora>0)bits.push("g\u00f3ra");
+  if(!bits.length)return "";
+  return bits.join(", ")+" ("+String(t.total).replace(".",",")+" mb)";
+}
+export function curtainTiebackLabel(p){
+  var t=CURTAIN_TIEBACKS.find(function(x){return x.id===(p.c||{}).podpiecie;});
+  return t?t.label.toLowerCase():"";
+}
+// Wysokość ryszki/haczyka jest opcjonalna — brak wpisu = brak na drukach.
+export function ryszkaCm(c){
+  var n=+String(c&&c.wysokosc_haczyka!=null?c.wysokosc_haczyka:"").replace(",",".");
+  return n>0?n:0;
+}
+
 export function calc(p){
   var c=p.c||{},par=p.par||{};
   var fabP=p.fabMan!=null?p.fabMan:(p.fabP!=null?p.fabP:null);
@@ -6796,6 +6833,24 @@ export function calc(p){
       if(podszewka){usage.liningMb+=z; usage.fabSell+=z*linP; usage.sewSell+=ks*0.5;}
       lines.push(pn.side+" "+pw+"cm"+(pn.h&&pn.h!==hCm?" \u00d7 h"+pn.h+"cm":"")+" \u00b7 "+z+"mb \u2192 "+koszt.toFixed(2).replace(".",",")+" z\u0142"+(podszewka?" (w tym podszewka)":"")+(c.leadInSides?" (w tym o\u0142\u00f3w +10,00 z\u0142)":""));
     });
+    // Dodatki: pasmanteria (boki / d\u00f3\u0142 / g\u00f3ra) \u2014 wszycie 20 z\u0142/mb + r\u0119czna warto\u015b\u0107 pasmanterii za mb
+    var ctM=curtainTrimMb(p);
+    if(ctM.total>0){
+      var ctFmt=function(n){return String(n).replace(".",",");};
+      var ctMoney=function(n){return (Math.round(n*100)/100).toFixed(2).replace(".",",")+" z\u0142";};
+      var ctSew=CURTAIN_TRIM_SEW[1]*ctM.total;
+      var ctRate=+String(c.pasmKoszt==null?"":c.pasmKoszt).replace(",",".")||0;
+      var ctParts=[];
+      if(ctM.boki>0)ctParts.push("boki "+ctFmt(ctM.boki));
+      if(ctM.dol>0)ctParts.push("d\u00f3\u0142 "+ctFmt(ctM.dol));
+      if(ctM.gora>0)ctParts.push("g\u00f3ra "+ctFmt(ctM.gora));
+      lines.push("Doszycie pasmanterii: "+ctParts.join(" + ")+" = "+ctFmt(ctM.total)+" mb \u00d7 "+ctMoney(CURTAIN_TRIM_SEW[1])+"/mb = "+ctMoney(ctSew));
+      total+=ctSew;usage.sewSell+=ctSew;
+      if(ctRate>0){
+        lines.push("Pasmanteria "+ctFmt(ctM.total)+" mb \u00d7 "+ctMoney(ctRate)+"/mb = "+ctMoney(ctRate*ctM.total));
+        total+=ctRate*ctM.total;
+      }
+    }
   }else if(p.type==="zaluzja"){
     var wCm=par.wCm||0,lCm=par.lCm||0;
     var jt=c.jt||"al25";
@@ -7623,8 +7678,12 @@ export function buildOfferDetailRows(client){
           if(pc.tasmaNaStojaco)dodZ.push("Ta\u015bma na stoj\u0105co");
           if(pc.model==="tasma"||pc.model==="falda"){
             dodZ.push("Ta\u015bma "+(pc.szerokosc_tasmy||8)+" cm");
-            dodZ.push("Ryszka "+(pc.wysokosc_haczyka!=null?pc.wysokosc_haczyka:2.5)+" cm");
+            if(ryszkaCm(pc))dodZ.push("Ryszka "+String(ryszkaCm(pc)).replace(".",",")+" cm");
           }
+          var ctLblO=curtainTrimLabel(pfc);
+          if(ctLblO)dodZ.push("Pasmanteria: "+ctLblO);
+          var tbLblO=curtainTiebackLabel(p);
+          if(tbLblO)dodZ.push("Podpi\u0119cie "+tbLblO);
           if(pc.model==="wave"||pc.sz==="wave")dodZ.push("Odst\u0119p \u015blizg\u00f3w "+(pc.glideGap||8)+" cm");
           X.dodatki=dodZ.join(", ")||"-";
         } else if(p.type==="roleta"){
@@ -8483,13 +8542,19 @@ export function buildSewingRows(client){
           wCm:par.wCm||"-",
           szStyle:sz,marszczenie:mars,
           tasma:(pc.model==="tasma"||pc.model==="falda")?(pc.szerokosc_tasmy||8)+" cm":"-",
-          haczyk:(pc.model==="tasma"||pc.model==="falda")?(pc.wysokosc_haczyka!=null?pc.wysokosc_haczyka:2.5)+" cm":"-",
+          haczyk:((pc.model==="tasma"||pc.model==="falda")&&ryszkaCm(pc))?String(ryszkaCm(pc)).replace(".",",")+" cm":"-",
           split:splitDesc,bottom:bottomDesc,
           glide:sz==="Wave"?"Odst\u0119p "+(pc.glideGap||8)+" cm":"-",
           leadInSides:pc.leadInSides?"tak":"nie",
           podszewka:pc.podszewka==="tak"?(pc.podszewkaTkanina||"TAK"):"nie",
           tasmaNaStojaco:pc.tasmaNaStojaco?"tak":"nie",
-          note:prod.note||""
+          note:(function(){
+            // Pasmanteria i podpi\u0119cie \u2014 szwalnia musi je zna\u0107 (jak dodatki poduszek)
+            var bits=[],ctS=curtainTrimLabel(mg(prod,{panels:getPanelsForProd(prod)})),tbS=curtainTiebackLabel(prod);
+            if(ctS)bits.push("doszy\u0107 pasmanteri\u0119: "+ctS);
+            if(tbS)bits.push("podpi\u0119cie "+tbS);
+            return bits.length?bits.join(", ")+(prod.note?" \u2014 "+prod.note:""):(prod.note||"");
+          })()
         });
       });
     });
