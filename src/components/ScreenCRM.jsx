@@ -6,7 +6,7 @@ import { htmlToPdfBase64 } from '../lib/pdf.js';
 import { gcalLogin, gcalLogout, gcalGetToken, gcalHasValidToken, gcalWaitReady, GCAL_CLIENT_ID, GCAL_SCOPES } from '../lib/gcal.js';
 import { montazLinkOrNull, buildMontazPayload } from '../lib/montazShare.js';
 import { renderMontazHtml } from '../../api/_montazView.js';
-import { DEAL_DATE_FIELDS, dealKey, parseDealKey, eventDealKey, syncDealDateToGcal, installerCalendarId, installerNameFor, moveDealTwins, dealStartDate, dealFieldTitle } from '../lib/gcalDealSync.js';
+import { mergeDuplicateEvents, DEAL_DATE_FIELDS, dealKey, parseDealKey, eventDealKey, syncDealDateToGcal, installerCalendarId, installerNameFor, moveDealTwins, dealStartDate, dealFieldTitle } from '../lib/gcalDealSync.js';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { DealCorrespondence } from './DealCorrespondence.jsx';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
@@ -2840,22 +2840,10 @@ export function CRMKalendarz(p){
       .then(function(arrays){
         var merged=[];
         arrays.forEach(function(a){merged=merged.concat(a);});
-        // Ten sam termin bywa obecny w kalendarzu głównym i kalendarzu
-        // montażysty jako dwie kopie z różnymi ID. Nie pokazuj duplikatu,
-        // ale preferuj wpis z kalendarza głównego.
-        var unique={};
-        merged.forEach(function(ev){
-          var start=ev.start&&(ev.start.dateTime||ev.start.date)||"";
-          var end=ev.end&&(ev.end.dateTime||ev.end.date)||"";
-          var key=[ev.summary||"",start,end,ev.location||""].join("\u001f");
-          var current=unique[key];
-          var names=((current&&current._calNames)||[]).concat(ev._calName||[]);
-          // Kolory kalendarzy innych niż główny (np. montażysty), w których leży ta sama kopia
-          var otherColors=((current&&current._calOtherColors)||[]).concat(ev._calPrimary?[]:[ev._calColor]);
-          if(!current || (ev._calPrimary && !current._calPrimary)) unique[key]=ev;
-          unique[key]=Object.assign({},unique[key],{_calNames:names,_calOtherColors:otherColors});
-        });
-        setGcalEvents(Object.keys(unique).map(function(k){return unique[k];}));
+        // Ten sam termin bywa obecny w kilku kalendarzach (główny, montażysty, kopia z Outlooka)
+        // jako kopie z różnymi ID i drobnymi różnicami (zapis czasu, tytuł, lokalizacja).
+        // Pokazujemy jedną, preferując wpis z kalendarza głównego.
+        setGcalEvents(mergeDuplicateEvents(merged));
         setLoadingEv(false);
       })
       .catch(function(e){

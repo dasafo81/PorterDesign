@@ -188,6 +188,60 @@ export function moveDealTwins(ctx, calList, o) {
   }));
 }
 
+// ── Scalanie kopii tego samego terminu z różnych kalendarzy ──
+// Gdy Paulina dodaje termin Darkowi (zaproszenie / wpis w jego kalendarzu / kopia z Outlooka),
+// ten sam termin leży w kilku kalendarzach Google z różnymi ID. Kopie bywają niemal identyczne:
+// inny zapis czasu (+01:00 vs Z), inny tytuł ("Montaż — Kowalski" vs "Montaż Kowalski"),
+// brak lokalizacji. Dlatego porównujemy momenty w czasie, a nie napisy.
+function evMs(t) { var v = t && (t.dateTime || t.date); var n = v ? new Date(v).getTime() : NaN; return isNaN(n) ? null : n; }
+
+function normTitle(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]+/g, " ").trim();
+}
+
+function sameTitle(a, b) {
+  if (a === b) return true;
+  var short = a.length <= b.length ? a : b, long = a.length <= b.length ? b : a;
+  return short.length >= 4 && long.indexOf(short) >= 0; // jeden tytuł zawiera drugi
+}
+
+// Czy a i b to ten sam termin? Wydarzenia z tego samego kalendarza zlewamy tylko przy
+// dokładnym dopasowaniu — dwa różne wpisy obok siebie w jednym kalendarzu mają zostać.
+export function isSameCalendarEvent(a, b) {
+  var as = evMs(a.start), bs = evMs(b.start);
+  if (as === null || as !== bs) return false;
+  var ae = evMs(a.end), be = evMs(b.end);
+  var ta = normTitle(a.summary), tb = normTitle(b.summary);
+  var exact = ta === tb && ae === be && String(a.location || "").trim() === String(b.location || "").trim();
+  if (exact) return true;
+  if (a._calId && a._calId === b._calId) return false;
+  var ka = eventDealKey(a), kb = eventDealKey(b);
+  if (ka && kb) return ka === kb;
+  if (a.iCalUID && a.iCalUID === b.iCalUID) return true;
+  if (ta === tb) return true;                    // ten sam początek i tytuł, inny koniec / lokalizacja
+  return ae === be && sameTitle(ta, tb);         // ten sam początek i koniec, tytuł w skróconej/rozszerzonej formie
+}
+
+// Zwraca listę bez duplikatów. Z kopii zostaje wpis z kalendarza głównego; nazwy i kolory
+// pozostałych kalendarzy trafiają do _calNames / _calOtherColors (jak dotąd).
+export function mergeDuplicateEvents(events) {
+  var groups = [];
+  events.forEach(function (ev) {
+    var g = groups.find(function (x) { return x.members.some(function (m) { return isSameCalendarEvent(m, ev); }); });
+    if (!g) { g = { rep: ev, members: [] }; groups.push(g); }
+    else if (ev._calPrimary && !g.rep._calPrimary) g.rep = ev;
+    g.members.push(ev);
+  });
+  return groups.map(function (g) {
+    var names = [], colors = [];
+    g.members.forEach(function (m) {
+      if (m._calName && names.indexOf(m._calName) < 0) names.push(m._calName);
+      if (!m._calPrimary && m._calColor) colors.push(m._calColor);
+    });
+    return Object.assign({}, g.rep, { _calNames: names, _calOtherColors: colors });
+  });
+}
+
 // Kalendarz montażysty: z jawnie zapisanego id, a gdy go brak (UI go nie ustawia) —
 // po nazwie montażysty zawartej w nazwie kalendarza, tak jak w oknie „Dodaj do kalendarza".
 export function installerCalendarId(deal, field, calList) {
