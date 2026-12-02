@@ -92,7 +92,7 @@ export default function OAuthConsent() {
     ce('div', { style: { fontSize: 17, fontWeight: 700, marginBottom: 10 } }, 'Zezwolić aplikacji „' + name + '” na dostęp?'),
     ce('div', { style: { fontSize: 12, color: '#666', lineHeight: 1.6, marginBottom: 6 } },
       'Aplikacja uzyska dostęp do Twojego konta' + (details.user && details.user.email ? ' (' + details.user.email + ')' : '') +
-      ' i będzie mogła przeszukiwać Twoich klientów, wyceny i katalog.'),
+      ' i będzie mogła przeszukiwać oraz edytować Twoich klientów, kontrahentów, zlecenia CRM i magazyn, a także czytać wyceny, faktury i katalog. Nie usuwa danych.'),
     ce('div', { style: { fontSize: 11, color: '#999', marginBottom: 20 } }, 'Zgodę możesz w każdej chwili cofnąć.'),
     ce('div', { style: { display: 'flex', gap: 10, justifyContent: 'center' } },
       ce('button', { disabled: busy, onClick: function() { decide(false); }, style: Object.assign({}, BTN, { background: '#f1f1f1', color: '#333' }) }, 'Odmów'),
