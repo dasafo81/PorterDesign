@@ -5807,7 +5807,8 @@ export const PROD_GROUPS =[
   {id:"zaluzje_rolety",label:"\u017baluzje i rolety", types:["zaluzja","roleta","shadow","plisa"]},
   {id:"karnisze",      label:"Karnisze",         types:["szyna","karnisz_dek"], brands:"karnisz_el"},
   {id:"tapety",        label:"Tapety i okładziny", types:["tapeta"]},
-  {id:"inne",          label:"Inne",             types:["inny"]}
+  // direct: grupa z jednym typem — klik w zakładkę od razu wybiera typ (bez karty "Inny" pod spodem)
+  {id:"inne",          label:"Inne",             types:["inny"], direct:true}
 ];
 
 // Karnisze elektryczne: marka (= szyna) -> model. Kazdy model wskazuje istniejacy
@@ -5832,11 +5833,11 @@ export const KARNISZ_EL_BRANDS =[
 // Kategorie produktu "Inny". Wybrana etykieta trafia do p.innyNazwa (nazwa
 // wyświetlana wszędzie: karta, wyceny, PDF). Dla "inny" nazwę wpisuje się ręcznie.
 export const INNY_KATEGORIE=[
+  {id:"poduszki",label:"Poduszki"},
+  {id:"narzuta",label:"Narzuta"},
   {id:"tapeta",label:"Tapeta"},
   {id:"dywan",label:"Dywan"},
   {id:"panele",label:"Panele tapicerowane"},
-  {id:"narzuta",label:"Narzuta"},
-  {id:"poduszki",label:"Poduszki"},
   {id:"inny",label:"Inny"}
 ];
 
@@ -6979,6 +6980,12 @@ export function calc(p){
     if(!pdR.total)return{total:0,lines:[],warn:pdR.warn};
     total=pdR.total;lines=pdR.lines;warn=pdR.warn;
     usage.fabMb=pdR.fabMb;usage.fabSell=pdR.fabSell;usage.sewSell=pdR.sewSell;
+  }else if(p.type==="inny"&&p.innyKat==="narzuta"&&c.nzModel){
+    // Narzuty wg cennika (model szycia × m² + wypełnienie + pasmanteria + tkanina)
+    var nzR=bedspreadCalc(p);
+    if(!nzR.total)return{total:0,lines:[],warn:nzR.warn};
+    total=nzR.total;lines=nzR.lines;warn=nzR.warn;
+    usage.fabMb=nzR.fabMb;usage.fabSell=nzR.fabSell;usage.sewSell=nzR.sewSell;
   }else if(p.type==="inny"){
     // Cena za szt. (c.innyCena, string — dopuszcza przecinek) x ilość (par.qty)
     var inCena=+(String(c.innyCena==null?"":c.innyCena).replace(",","."))||0,inQty=par.qty||1;
@@ -7802,6 +7809,12 @@ export function buildOfferDetailRows(client){
               }
               var pdInsO=pillowInsert(pc.pdWklad);
               if(pdInsO)X.wypelnienie=pdInsO.label;
+            }else if(p.innyKat==="narzuta"&&pc.nzModel){
+              var nzMO=bedspreadModel(pc.nzModel);
+              modelSzycia=nzMO?nzMO.label:"-";
+              var nzTrO=bedspreadTrim(pc.nzTrim);
+              if(nzTrO&&+pc.nzTrimMb>0)modelSzycia+=" + "+nzTrO.label.toLowerCase()+" ("+String(+pc.nzTrimMb).replace(".",",")+" mb)";
+              if(nzMO&&(nzMO.fillIncluded||pc.nzFill==="tak"))X.wypelnienie="Tak";
             }
           }
         } else if(p.type==="tapeta"){
@@ -8047,6 +8060,104 @@ export function pillowCalc(p){
   return {total:+total.toFixed(2),lines:lines,warn:null,fabMb:lay.mb,fabSell:fabCost,sewSell:+sewSell.toFixed(2)};
 }
 
+// ── NARZUTY (kategoria produktu "Inny") ────────────────────────────────────────
+// Model szycia = cena za m² narzuty: [klient brutto, nasz koszt]. Wymiary wpisywane ręcznie.
+// layers = liczba warstw tkaniny (zużycie metrów); fillIncluded = wypełnienie jest już w cenie.
+export const BEDSPREAD_MODELS=[
+  {id:"jednostronna",label:"Jednostronna",client:70,cost:35,layers:1,fillIncluded:false},
+  {id:"dwustronna",label:"Dwustronna",client:100,cost:50,layers:2,fillIncluded:true},
+  {id:"pikowana",label:"Pikowana",client:100,cost:50,layers:2,fillIncluded:false},
+  {id:"falbana",label:"Falbana",client:100,cost:50,layers:2,fillIncluded:false}
+];
+// Wypełnienie narzuty: [zakup netto, klient] zł/m² (niedostępne w dwustronnej — ma je w cenie).
+export const BEDSPREAD_FILL=[10,20];
+// Pasmanteria narzuty: rodzaj do wyboru, długość (mb) i wartość za mb wpisywane ręcznie;
+// doszycie liczone jak w poduszkach (PILLOW_TRIM_SEW).
+export const BEDSPREAD_TRIMS=[
+  {id:"kedra",label:"Kędra"},
+  {id:"lamowka",label:"Lamówka"},
+  {id:"tasmy",label:"Taśmy / sznury / frędzle"}
+];
+// Zapas na podwinięcia i szwy: dodawany do każdego wymiaru narzuty przy liczeniu tkaniny (cm).
+export const BEDSPREAD_ALLOW=10;
+
+export function bedspreadModel(id){
+  return BEDSPREAD_MODELS.find(function(x){return x.id===id;})||null;
+}
+export function bedspreadTrim(id){
+  return BEDSPREAD_TRIMS.find(function(x){return x.id===id;})||null;
+}
+// Zużycie tkaniny na narzutę: każda warstwa to prostokąt (wymiar + zapas). Normalnie szerokość
+// narzuty idzie wzdłuż szerokości belki; "przekręcona" (rot) — długość narzuty. Gdy wymiar jest
+// szerszy niż belka, pasy są łączone (liczba pasów × długość). Metry w górę do 0,1 m (0 = brak danych).
+export function bedspreadFabricLayout(prod,rot){
+  var par=prod.par||{},c=prod.c||{};
+  var w=+par.wCm||0,h=+par.hCm||0,fw=+prod.fabW||0;
+  var qty=Math.max(1,Math.floor(+par.qty||1));
+  var m=bedspreadModel(c.nzModel);
+  var layers=m?m.layers:1;
+  if(!(w>0&&h>0&&fw>0))return {mb:0,layers:layers};
+  var a=w+BEDSPREAD_ALLOW,b=h+BEDSPREAD_ALLOW,pieces=qty*layers;
+  var across=rot?b:a,along=rot?a:b;
+  var len=across<=fw?Math.ceil(pieces/Math.floor(fw/across))*along:pieces*Math.ceil(across/fw)*along;
+  return {mb:Math.ceil(len/10)/10,layers:layers};
+}
+export function bedspreadFabricMetry(prod){
+  return bedspreadFabricLayout(prod,((prod.c||{}).nzRot==="tak")).mb;
+}
+
+// Wycena narzut (tylko pozycje z wybranym modelem szycia c.nzModel; starsze pozycje bez modelu
+// liczy dawna gałąź "Inny": cena za szt. × ilość). Składniki (× ilość): szycie (m² × stawka modelu)
+// + wypełnienie (m² × 20 zł, poza dwustronną) + pasmanteria (doszycie mb × stawka + ręczna wartość
+// za mb), plus tkanina (metry z bedspreadFabricLayout × cena za mb).
+// Zwraca {total,lines,warn,fabMb,fabSell,sewSell}; total=0 gdy brakuje danych do wyceny.
+export function bedspreadCalc(p){
+  var c=p.c||{},par=p.par||{};
+  var qty=Math.max(1,Math.floor(+par.qty||1));
+  var zero=function(w){return {total:0,lines:[],warn:w||null,fabMb:0,fabSell:0,sewSell:0};};
+  var w=+par.wCm||0,h=+par.hCm||0;
+  if(!(w>0&&h>0))return zero(null);
+  var m=bedspreadModel(c.nzModel);
+  if(!m)return zero(null);
+  var num=function(v){return +(String(v==null?"":v).replace(",","."))||0;};
+  var money=function(n){return (Math.round(n*100)/100).toFixed(2).replace(".",",")+" zł";};
+  var fabP=p.fabMan!=null?p.fabMan:(p.fabP!=null?p.fabP:null);
+  if(fabP==null)return zero("Wybierz tkaninę");
+  var lay=bedspreadFabricLayout(p,c.nzRot==="tak");
+  if(!(lay.mb>0))return zero("Podaj wymiary narzuty i szerokość tkaniny (przy ręcznej tkaninie: „Wys. belki”)");
+
+  var area=w*h/10000;
+  var areaTxt=String(Math.round(area*100)/100).replace(".",",");
+  var total=0,lines=[],sewSell=0;
+  var sewUnit=area*m.client;
+  lines.push("Szycie narzuty "+m.label+" "+w+"×"+h+" cm ("+areaTxt+" m²) × "+money(m.client)+"/m²"+(qty>1?" ×"+qty+" szt.":"")+" = "+money(sewUnit*qty));
+  total+=sewUnit*qty;sewSell+=sewUnit*qty;
+
+  if(c.nzFill==="tak"&&!m.fillIncluded){
+    var fillUnit=area*BEDSPREAD_FILL[1];
+    lines.push("Wypełnienie narzuty "+areaTxt+" m² × "+money(BEDSPREAD_FILL[1])+"/m²"+(qty>1?" ×"+qty+" szt.":"")+" = "+money(fillUnit*qty));
+    total+=fillUnit*qty;sewSell+=fillUnit*qty;
+  }
+
+  var trim=bedspreadTrim(c.nzTrim),trimMb=trim?num(c.nzTrimMb):0;
+  if(trim&&trimMb>0){
+    var mbTxt=String(trimMb).replace(".",",");
+    var trimMat=num(c.nzTrimKoszt);
+    var trimSew=PILLOW_TRIM_SEW[1]*trimMb*qty;
+    lines.push("Doszycie: "+trim.label.toLowerCase()+" "+mbTxt+" mb × "+money(PILLOW_TRIM_SEW[1])+"/mb"+(qty>1?" ×"+qty+" szt.":"")+" = "+money(trimSew));
+    total+=trimSew;sewSell+=trimSew;
+    if(trimMat>0){
+      lines.push(trim.label+" "+mbTxt+" mb × "+money(trimMat)+"/mb"+(qty>1?" ×"+qty+" szt.":"")+" = "+money(trimMat*trimMb*qty));
+      total+=trimMat*trimMb*qty;
+    }
+  }
+
+  var fabCost=+(lay.mb*fabP).toFixed(2);
+  lines.push("Tkanina "+String(lay.mb).replace(".",",")+" mb × "+money(fabP)+(lay.layers>1?" ("+lay.layers+" warstwy)":"")+(c.nzRot==="tak"?" (przekręcona)":"")+" = "+money(fabCost));
+  total+=fabCost;
+  return {total:+total.toFixed(2),lines:lines,warn:null,fabMb:lay.mb,fabSell:fabCost,sewSell:+sewSell.toFixed(2)};
+}
+
 export function buildFabricRows(client){
   // One row per window: {prod, fabName, kolor, width, metry, room, win, note}
   // Obsługuje: zaslona, firana, roleta (w tym Duo)
@@ -8069,6 +8180,24 @@ export function buildFabricRows(client){
             room:r.name,
             win:w.name,
             note:(p.innyNazwa||"Poduszki")+" \u00d7 "+pdQty+(pillowFabricLayout(p,pc.pdRot==="tak").rotated?" (tkanina przekr\u0119cona)":"")+(p.note?" \u2014 "+p.note:"")
+          });
+          return;
+        }
+        // ── narzuty z modelem szycia (kategoria produktu "Inny") ─────
+        if(p.type==="inny"&&p.innyKat==="narzuta"&&pc.nzModel){
+          if(!(p.fabName||p.fabMan!=null||p.fabManName))return;
+          var nzQty=Math.max(1,Math.floor(+(p.par||{}).qty||1));
+          var nzMdl=bedspreadModel(pc.nzModel);
+          rows.push({
+            fabName:p.fabName||(p.fabManName||"tkanina"),
+            prod:p.fabName?((getFabricEffective(p.fabName)||{prod:"-"}).prod||"-"):"-",
+            kolor:pc.kolor||"-",
+            brutto:p.fabMan||p.fabP||0,
+            width:p.fabW||null,
+            metry:bedspreadFabricMetry(p),
+            room:r.name,
+            win:w.name,
+            note:(p.innyNazwa||"Narzuta")+(nzMdl?" "+nzMdl.label.toLowerCase():"")+" \u00d7 "+nzQty+(nzMdl&&nzMdl.layers>1?" ("+nzMdl.layers+" warstwy)":"")+(pc.nzRot==="tak"?" (tkanina przekr\u0119cona)":"")+(p.note?" \u2014 "+p.note:"")
           });
           return;
         }
@@ -8239,6 +8368,21 @@ export function buildSewingRows(client){
             if(pdS.pdModel==="pasmanteria"&&+pdS.pdPasMb>0)pdBits.push("doszyć pasmanterię "+String(+pdS.pdPasMb).replace(".",",")+" mb/szt.");
             if(pdS.pdRot==="tak")pdBits.push("tkanina przekręcona");
             if(pdBits.length)pdRow.note=pdBits.join(", ")+(pdRow.note?" — "+pdRow.note:"");
+          }
+          if(prod.innyKat==="narzuta"){
+            // Model szycia, wypełnienie, pasmanteria i układ tkaniny — szwalnia musi je znać.
+            var nzS=prod.c||{},nzRow=rows[rows.length-1],nzBits=[];
+            var nzMS=bedspreadModel(nzS.nzModel);
+            if(nzMS){
+              nzRow.szStyle=nzMS.label;
+              if(nzMS.fillIncluded)nzBits.push("z wypełnieniem");
+              else if(nzS.nzFill==="tak")nzBits.push("z wypełnieniem");
+              if(nzMS.layers>1)nzBits.push("tkanina na "+nzMS.layers+" warstwy");
+            }
+            var nzTrS=bedspreadTrim(nzS.nzTrim);
+            if(nzTrS&&+nzS.nzTrimMb>0)nzBits.push("doszyć: "+nzTrS.label.toLowerCase()+" "+String(+nzS.nzTrimMb).replace(".",",")+" mb/szt.");
+            if(nzS.nzRot==="tak")nzBits.push("tkanina przekręcona");
+            if(nzBits.length)nzRow.note=nzBits.join(", ")+(nzRow.note?" — "+nzRow.note:"");
           }
           return;
         }
@@ -9202,6 +9346,19 @@ export const PRICE_LISTS=[
       });
       rows.push({service:"Doszycie pasmanterii (wszycie sznura, ta\u015bmy)",net:PILLOW_TRIM_SEW[0]+" z\u0142/mb",client:PILLOW_TRIM_SEW[1]+" z\u0142/mb"});
       PILLOW_INSERTS.forEach(function(w){rows.push({service:w.label+" do poduszki",net:w.cost+" z\u0142/szt.",client:w.client+" z\u0142/szt."});});
+      return rows;
+    })()
+  },
+  // Cennik modu\u0142u narzut (kalkulator w karcie produktu "Inny \u2192 Narzuta"), generowany z BEDSPREAD_*.
+  {
+    id:"narzuty",
+    title:"Cennik narzut",
+    rows:(function(){
+      var rows=BEDSPREAD_MODELS.map(function(m){
+        return {service:"Narzuta "+m.label.toLowerCase()+(m.fillIncluded?" (z wype\u0142nieniem w cenie)":""),net:m.cost+" z\u0142/m\u00b2",client:m.client+" z\u0142/m\u00b2"};
+      });
+      rows.push({service:"Wype\u0142nienie narzuty (poza dwustronn\u0105)",net:BEDSPREAD_FILL[0]+" z\u0142/m\u00b2",client:BEDSPREAD_FILL[1]+" z\u0142/m\u00b2"});
+      rows.push({service:"Doszycie pasmanterii (k\u0119dra, lam\u00f3wka, ta\u015bmy, sznury, fr\u0119dzle)",net:PILLOW_TRIM_SEW[0]+" z\u0142/mb",client:PILLOW_TRIM_SEW[1]+" z\u0142/mb"});
       return rows;
     })()
   }
