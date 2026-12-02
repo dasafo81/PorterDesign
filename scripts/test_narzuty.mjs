@@ -15,9 +15,13 @@ var round2 = function (n) { return Math.round(n * 100) / 100; };
 // kolejność wyboru: najpierw poduszki, potem narzuty, potem reszta
 assert.deepEqual(INNY_KATEGORIE.slice(0, 2).map(function (k) { return k.id; }), ["poduszki", "narzuta"]);
 assert.equal(INNY_KATEGORIE.length, 6);
-// grupa "Inne" ma jeden typ i jest "direct" (bez karty "Inny" pod zakładką)
+// grupa "Dodatki dekoracyjne" jest "direct" (bez kart typów pod zakładką) i zawiera też tapety ARTE;
+// tapety nie są już osobną główną kategorią
 var inne = PROD_GROUPS.find(function (g) { return g.id === "inne"; });
-assert.ok(inne.direct && inne.types.length === 1);
+assert.ok(inne.direct);
+assert.deepEqual(inne.types, ["inny", "tapeta"]);
+assert.equal(PROD_GROUPS.filter(function (g) { return g.types.indexOf("tapeta") >= 0; }).length, 1);
+assert.equal(PROD_GROUPS.find(function (g) { return g.id === "tapety"; }), undefined);
 
 // cennik modeli: [klient brutto, nasz koszt] zł/m²
 var m = function (id) { return BEDSPREAD_MODELS.find(function (x) { return x.id === id; }); };

@@ -5806,9 +5806,9 @@ export const PROD_GROUPS =[
   {id:"tkaniny",       label:"Tkaniny",          types:["zaslona","firana"]},
   {id:"zaluzje_rolety",label:"\u017baluzje i rolety", types:["zaluzja","roleta","shadow","plisa"]},
   {id:"karnisze",      label:"Karnisze",         types:["szyna","karnisz_dek"], brands:"karnisz_el"},
-  {id:"tapety",        label:"Tapety i okładziny", types:["tapeta"]},
-  // direct: grupa z jednym typem — klik w zakładkę od razu wybiera typ (bez karty "Inny" pod spodem)
-  {id:"inne",          label:"Dodatki dekoracyjne", types:["inny"], direct:true}
+  // direct: klik w zakładkę od razu wybiera pierwszy typ, a rodzaj (poduszki, narzuta, tapeta ARTE...)
+  // wybiera się kategorią w karcie — bez osobnych kart typu pod zakładką
+  {id:"inne",          label:"Dodatki dekoracyjne", types:["inny","tapeta"], direct:true}
 ];
 
 // Karnisze elektryczne: marka (= szyna) -> model. Kazdy model wskazuje istniejacy

@@ -350,10 +350,44 @@ export function ProdCard(p){
 
   function applyType(t){
     if(prod.type===t.type&&(!t.set||!t.set.kBrand||curBrand===t.set.kBrand))return;
-    if(hasProdData(prod)){setPendingType(t);return;}
-    p.onChange(mg(prod,{type:t.type,c:mg({split:"unequal"},t.set||{}),par:{},panels:[],
+    if(!t.noConfirm&&hasProdData(prod)){setPendingType(t);return;}
+    p.onChange(mg(prod,Object.assign({type:t.type,c:mg({split:"unequal"},t.set||{}),par:{},panels:[],
       fabName:null,fabP:null,fabW:null,fabMan:null,fabManName:null,mp:null,
-      innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined}));
+      innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined},t.extra||{})));
+  }
+
+  // Kategorie "Dodatków dekoracyjnych" (poduszki, narzuta, tapeta ARTE, ...). Tapeta to osobny typ
+  // produktu (kalkulator ARTE), reszta to p.innyKat w typie "inny" — wybierane jednym rzędem chipów.
+  // Zmiana kategorii nie pyta o potwierdzenie, dopóki w pozycji nie ma wpisanych danych
+  // (domyślny model szycia i sam wybór kategorii nie liczą się).
+  function realProdData(){
+    var cc={};
+    Object.keys(c).forEach(function(k){if(k!=="pdModel"&&k!=="nzModel")cc[k]=c[k];});
+    return hasProdData(Object.assign({},prod,{innyNazwa:undefined,innyKat:undefined,c:cc}));
+  }
+  function pickKat(k){
+    var onTapeta=prod.type==="tapeta";
+    var curKat=prod.type==="inny"?(prod.innyKat||(prod.innyNazwa?"inny":null)):null;
+    if(k.id==="tapeta"){
+      if(onTapeta||curKat==="tapeta")return;
+      applyType({id:"tapeta",label:"Tapety ARTE",type:"tapeta",set:{},noConfirm:!realProdData()});
+      return;
+    }
+    var defC=k.id==="poduszki"?{pdModel:"basic"}:k.id==="narzuta"?{nzModel:"jednostronna"}:{};
+    var nazwa=k.id==="inny"?undefined:k.label;
+    if(onTapeta){
+      applyType({id:"inny",label:"Dodatki dekoracyjne",type:"inny",set:defC,extra:{innyKat:k.id,innyNazwa:nazwa},noConfirm:!realProdData()});
+      return;
+    }
+    if(curKat===k.id)return;
+    p.onChange(mg(prod,Object.assign({innyKat:k.id,innyNazwa:nazwa},
+      k.id==="poduszki"?{c:mg(c,{pdModel:c.pdModel||"basic"})}:
+      k.id==="narzuta"?{c:mg(c,{nzModel:c.nzModel||"jednostronna"})}:{})));
+  }
+  function katChips(activeId){
+    return ce(Chips,{items:INNY_KATEGORIE.map(function(k){
+      return ce(Chip,{key:k.id,label:k.label,active:activeId===k.id,onClick:function(){pickKat(k);}});
+    })});
   }
 
   // Sep 2026 redesign: karta soft-UI z ikona. Domyslnie wypukla (--nm-out,
@@ -435,8 +469,9 @@ export function ProdCard(p){
       var sel=g.id===activeGid;
       return ce("button",{key:g.id,onClick:function(){
           // Grupa z jednym typem: klik od razu wybiera typ (bez zbędnej karty pod zakładką).
-          if(g.direct&&g.types.length===1){
+          if(g.direct){
             setTabSel(null);
+            if(groupOfType()===g.id)return;
             var dt=PROD_TYPES.find(function(x){return x.id===g.types[0];});
             if(dt)applyType({id:dt.id,label:dt.label,type:dt.type||dt.id,set:{}});
           }else setTabSel(g.id);
@@ -2471,6 +2506,7 @@ export function ProdCard(p){
     var tpRes=tapetaCalc(prod);
     var tpNum=function(k,label,ph){return ce(Fld,{label:label},ce("input",{type:"text",inputMode:"decimal",value:par[k]||"",onChange:function(ev){sp(k,ev.target.value);},placeholder:ph||"cm",style:IST}));};
     form=ce(Fragment,null,
+      ce(Grp,{title:"Rodzaj pozycji"},ce(Fld,{label:"KATEGORIA"},katChips("tapeta"))),
       ce(Grp,{title:"Wzór"},
       tpC?ce("div",{style:{padding:"10px 14px",border:"1.5px solid var(--t1)",borderRadius:10,display:"flex",alignItems:"center",gap:10}},
         ce("div",{style:{flex:1,minWidth:0}},
@@ -2527,14 +2563,7 @@ export function ProdCard(p){
     form=ce(Fragment,null,
       ce(Grp,{title:"Rodzaj pozycji"},
       ce(Fld,{label:"KATEGORIA"},
-        ce(Chips,{items:INNY_KATEGORIE.map(function(k){
-          return ce(Chip,{key:k.id,label:k.label,active:innyKat===k.id,onClick:function(){
-            if(innyKat===k.id)return;
-            p.onChange(mg(prod,Object.assign({innyKat:k.id,innyNazwa:k.id==="inny"?undefined:k.label},
-              k.id==="poduszki"?{c:mg(c,{pdModel:c.pdModel||"basic"})}:
-              k.id==="narzuta"?{c:mg(c,{nzModel:c.nzModel||"jednostronna"})}:{})));
-          }});
-        })})
+        katChips(innyKat)
       ),
       innyKat==="inny"?ce(Fld,{label:"NAZWA PRODUKTU"},
         ce("input",{type:"text",value:prod.innyNazwa||"",
@@ -2730,12 +2759,12 @@ export function ProdCard(p){
       keepDimsInfo:keep?keep.info:null,
       onKeepDims:keep?function(){
         var t=pendingType;
-        p.onChange(mg(prod,{type:t.type||t.id,c:mg(mg({split:"unequal"},t.set||{}),keep.c),par:keep.par,panels:[],
+        p.onChange(mg(prod,Object.assign({type:t.type||t.id,c:mg(mg({split:"unequal"},t.set||{}),keep.c),par:keep.par,panels:[],
           fabName:null,fabP:null,fabW:null,fabMan:null,fabManName:null,mp:null,
-          innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined}));
+          innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined},t.extra||{})));
       }:null,
       onConfirm:function(){
-        p.onChange(mg(prod,{type:pendingType.type||pendingType.id,c:mg({split:"unequal"},pendingType.set||{}),par:{},panels:[],fabName:null,fabP:null,fabW:null,fabMan:null,mp:null,innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined}));
+        p.onChange(mg(prod,Object.assign({type:pendingType.type||pendingType.id,c:mg({split:"unequal"},pendingType.set||{}),par:{},panels:[],fabName:null,fabP:null,fabW:null,fabMan:null,mp:null,innyNazwa:undefined,innyKat:undefined,innyTkanina:undefined},pendingType.extra||{})));
       },
       onClose:function(){setPendingType(null);}
     }):null,
