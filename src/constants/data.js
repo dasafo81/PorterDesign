@@ -6312,6 +6312,28 @@ export const RS_OSPRZET_KOLORY =[
 ];
 // Dopłaty stałe (brutto)
 export const RS_ZESTAW_ZYLKOWY =27.56; // zestaw do prowadzenia żyłkowego / kpl
+// Kolory łańcuszka rolet rzymskich (jeden wybór: kolor zamiast "biały / metalowy").
+export const RS_LANCUSZEK_KOLORY=[
+  {key:"bialy",      label:"Bia\u0142y",       hex:"#f5f5f5"},
+  {key:"czarny",     label:"Czarny",           hex:"#1f1f1f"},
+  {key:"srebrny",    label:"Srebrny",          hex:"#c0c0c0"},
+  {key:"zloty",      label:"Z\u0142oty",       hex:"#d4af37"},
+  {key:"stare_zloto",label:"Stare z\u0142oto", hex:"#b08d57"},
+  {key:"antracyt",   label:"Antracyt",         hex:"#383e42"},
+  {key:"miedz",      label:"Mied\u017a",       hex:"#b87333"}
+];
+// Zwraca klucz koloru; obsługuje stary zapis (lancuszek: bialy|metalowy + kolorLancuszka).
+export function rChainColorKey(pc){
+  pc=pc||{};
+  if(pc.lancuszek==="metalowy")return pc.kolorLancuszka||"srebrny";
+  if(pc.lancuszek==="kolor")return pc.kolorLancuszka||"bialy";
+  return "bialy";
+}
+export function rChainColorLabel(pc){
+  var k=rChainColorKey(pc);
+  var f=RS_LANCUSZEK_KOLORY.find(function(x){return x.key===k;});
+  return f?f.label:"Srebrny";
+}
 export const RS_LANCUSZEK =15.9;         // ozdobny obciążnik łańcuszka / szt
 
 // ── NAPĘDY SHADOW ──────────────────────────────────────────────────────────
@@ -7501,8 +7523,8 @@ export function productDetailText(p){
     if(pk)parts.push("kolor: "+pk.l);
   }
   // Roleta rzymska: kolor łańcuszka (jeśli metalowy)
-  if(p.type==="roleta"&&pc.lancuszek==="metalowy"&&pc.kolorLancuszka){
-    parts.push("\u0142a\u0144cuszek: "+pc.kolorLancuszka);
+  if(p.type==="roleta"&&rChainColorKey(pc)!=="bialy"){
+    parts.push("\u0142a\u0144cuszek: "+rChainColorLabel(pc));
   }
   return parts.join(" / ");
 }
@@ -7602,10 +7624,9 @@ export function buildOfferDetailRows(client){
           var rModelMap={relax:"Relax",print:"Print",back:"Back",front:"Front",cascade:"Cascade",duo:"Duo"};
           modelSzycia=rModelMap[pc.rModel]||pc.rModel||"-";
           var fabObjR=p.fabName?getFabricEffective(p.fabName):null;
-          var rLancuszekKolorMap={srebrny:"Srebrny",zloty:"Z\u0142oty",stare_zloto:"Stare z\u0142oto",antracyt:"Antracyt",miedz:"Mied\u017a"};
           var rNoChain=pc.rSystem==="elektryk"||pc.rSystem==="bez_mechanizmu";
           cat="rolety";
-          X.kolorLancuszka=rNoChain?"-":(pc.lancuszek==="metalowy"?(rLancuszekKolorMap[pc.kolorLancuszka]||"Srebrny"):"Bia\u0142y");
+          X.kolorLancuszka=rNoChain?"-":rChainColorLabel(pc);
           X.mechanizm=pc.rSystem==="bez_mechanizmu"?"Bez mechanizmu":pc.rSystem==="elektryk"?"Elektryczny":pc.rSystem==="polautomatyczny"?"P\u00f3\u0142automatyczny":"Manualny";
           var dodR=[];
           if(pc.rMask==="tak")dodR.push("Boczki / maskownice");
@@ -8238,9 +8259,7 @@ export function buildSewingRows(client){
           if(pc.rModel==="duo"&&pc.rDuoModel){
             rModelLbl+=" \u2013 "+(rModelMap[pc.rDuoModel]||pc.rDuoModel);
           }
-          var rLancuszek=pc.lancuszek==="metalowy"
-            ?"Metalowy"+(pc.kolorLancuszka?" ("+pc.kolorLancuszka+")":"")
-            :"Biały";
+          var rLancuszek=rChainColorLabel(pc);
           var // elektryk: stronaSilnika | manual Duo: obie strony | półautomat/manual: stronaObslugi | bez mechanizmu: brak
           rStrona=isBezMech?"-":(pc.rSystem==="elektryk"?(pc.stronaSilnika||"Lewo"):(pc.rModel==="duo"&&pc.rSystem==="manual"?"Obie strony":(pc.stronaObslugi||"Lewo")));
           var fab2Obj=prod.fab2Name?getFabricEffective(prod.fab2Name):null;
@@ -8266,9 +8285,7 @@ export function buildSewingRows(client){
             lancuszek:pc.rSystem==="elektryk"?"-":pc.rSystem==="bez_mechanizmu"?"":rLancuszek,
             kolorLancuszka:(function(){
               if(pc.rSystem==="elektryk"||pc.rSystem==="bez_mechanizmu")return "-";
-              if(pc.lancuszek==="bialy")return "Biały";
-              var km={srebrny:"Srebrny",zloty:"Złoty",stare_zloto:"Stare złoto",antracyt:"Antracyt",miedz:"Miedź"};
-              return km[pc.kolorLancuszka]||"Srebrny";
+              return rChainColorLabel(pc);
             })(),
             tasmaNaStojaco:"-",
             szStyle:"-",marszczenie:"-",tasma:"-",haczyk:"-",
@@ -8805,9 +8822,7 @@ export function buildHardwareRows(client){
           var rModelLbl=rModelMap[rpc.rModel]||rpc.rModel||"-";
           var rSystemLbl=rpc.rSystem==="elektryk"?"elektryczny":rpc.rSystem==="polautomatyczny"?"p\u00f3\u0142automatyczny":"manualny";
           var rStrona=rpc.rSystem==="elektryk"?(rpc.stronaSilnika||"Lewo"):(rpc.rModel==="duo"&&rpc.rSystem==="manual"?"Obie strony":(rpc.stronaObslugi||"Lewo"));
-          var rLancuszekLbl=rpc.rSystem==="elektryk"?"-":(rpc.lancuszek==="metalowy"
-            ?"Metalowy ("+(rpc.kolorLancuszka||"srebrny")+")"
-            :"Bia\u0142y");
+          var rLancuszekLbl=rpc.rSystem==="elektryk"?"-":rChainColorLabel(rpc);
           var rQty=(rpc.rModel==="duo"&&rpc.rSystem!=="polautomatyczny")?2:1;
           rows.push({
             room:r.name,win:w.name,

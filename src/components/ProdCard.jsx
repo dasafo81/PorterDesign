@@ -6,7 +6,7 @@ import {
   IMG_FALDA_POTROJNA, IMG_FALDA_STUDIO, IMG_JZ_ALUMINIUM, IMG_JZ_BAMBOO,
   IMG_JZ_ABACHI, IMG_JZ_BASSWOOD, IMG_JZ_PRIMEWOOD, IMG_MODEL_FALDA, IMG_MODEL_TASMA, IMG_MODEL_WAVE,
   IMG_OKNO, IMG_ROLETA_BACK, IMG_ROLETA_CASCADE, IMG_ROLETA_DUO,
-  IMG_ROLETA_FRONT, IMG_ROLETA_LANCUSZEK_BIALY, IMG_ROLETA_LANCUSZEK_METALOWY, IMG_ROLETA_PODSZEWKA,
+  IMG_ROLETA_FRONT, IMG_ROLETA_PODSZEWKA,
   IMG_ROLETA_PRINT, IMG_ROLETA_RELAX, IMG_ROOM_GABINET, IMG_ROOM_KUCHNIA,
   IMG_ROOM_POKÓJ, IMG_ROOM_SALON, IMG_ROOM_SYPIALNIA, IST,
   InlineEdit, JZ, JZALUZJA_MOTORS, JZALUZJA_REMOTES,
@@ -17,7 +17,7 @@ import {
   PROD_TYPES, PROD_GROUPS, KARNISZ_EL_BRANDS, INNY_KATEGORIE, RCITY, RDUO, REL,
   PL_NAPEDY, PL_PILOTY, PL_PILOT_KOLORY, PL_PRZELACZNIKI, PL_CENTRALKA,
   PL_LADOWARKA, PL_WIDTHS, PL_MULT,
-  PRESTIGE_KOLORY,
+  PRESTIGE_KOLORY, RS_LANCUSZEK_KOLORY, rChainColorKey,
   RAIL_SLIM_KOLORY,
   MD_NAPEDY, MD_PILOTY, MD_SCIENNE, MD_PRZELACZNIKI, MD_CENTRALKA,
   MD_LADOWARKA, MD_WIDTHS, MD_MULT,
@@ -1494,14 +1494,7 @@ export function ProdCard(p){
     ):null;
 
     // ── MANUAL / PÓŁAUTOMAT options ───────────────────────────────────
-    var METALOWY_KOLORY=[
-      {key:"srebrny",   label:"Srebrny"},
-      {key:"zloty",     label:"Z\u0142oty"},
-      {key:"stare_zloto",label:"Stare z\u0142oto"},
-      {key:"antracyt",  label:"Antracyt"},
-      {key:"miedz",     label:"Mied\u017a"}
-    ];
-    var isMetalowy=c.lancuszek==="metalowy";
+    var chainColorKey=rChainColorKey(c);
     // ── BEZ MECHANIZMU options ────────────────────────────────────────
     var bezMechSection = null; // bez mechanizmu nie ma strony obsługi
 
@@ -1509,41 +1502,19 @@ export function ProdCard(p){
       // Kolor łańcuszka
       ce("div",{style:{marginBottom:16}},
         ce("label",{style:{fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:12}},"KOLOR \u0141A\u0143CUSZKA"),
-        ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,maxWidth:360}},
-          [
-            {key:"bialy",   label:"Bia\u0142y",   imgSrc:IMG_ROLETA_LANCUSZEK_BIALY},
-            {key:"metalowy",label:"Metalowy",      imgSrc:IMG_ROLETA_LANCUSZEK_METALOWY}
-          ].map(function(lk){
-            var isA=c.lancuszek===lk.key||(lk.key==="bialy"&&!c.lancuszek);
+        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+          RS_LANCUSZEK_KOLORY.map(function(ck){
+            var isAK=chainColorKey===ck.key;
             return ce("button",{
-              key:lk.key,
-              onClick:function(){sc("lancuszek",lk.key);},
-              style:{padding:"0 0 10px",borderRadius:12,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:0,overflow:"hidden",transition:"all .18s"}
+              key:ck.key,
+              onClick:function(){p.onChange(mg(prod,{c:mg(c,{lancuszek:"kolor",kolorLancuszka:ck.key})}));},
+              style:Object.assign({display:"inline-flex",alignItems:"center",gap:8},togSt(isAK))
             },
-              ce("div",{style:{position:"relative",width:"100%",lineHeight:0}},
-                ce("img",{src:lk.imgSrc,alt:lk.label,style:{width:"100%",height:"80px",objectFit:"cover",objectPosition:"top",display:"block",borderRadius:"10px 10px 0 0",filter:"brightness(1.3) saturate(.7) contrast(.82)"}}),
-
-                ce("div",{style:{position:"absolute",left:0,top:0,right:0,bottom:0,background:"color-mix(in srgb, var(--bg) 38%, transparent)",borderRadius:"10px 10px 0 0",pointerEvents:"none"}}),
-                isA?ce("div",{style:{position:"absolute",top:6,left:6,width:20,height:20,borderRadius:"50%",background:"var(--violet)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:11,fontWeight:700}},"✓"):null
-              ),
-              ce("span",{style:{fontSize:12,fontWeight:isA?700:400,color:isA?"var(--violet-dark)":"var(--t1)",marginTop:8}},lk.label)
+              ce("span",{style:{width:14,height:14,borderRadius:"50%",background:ck.hex,border:"1px solid var(--bd2)",flexShrink:0}}),
+              isAK?"\u2713 "+ck.label:ck.label
             );
           })
-        ),
-        // Podmenu kolorów łańcuszka metalowego
-        isMetalowy?ce("div",{style:{marginTop:14,padding:"14px 16px",background:"var(--bg2)",borderRadius:10,border:"1px solid var(--bd2)"}},
-          ce("label",{style:{fontSize:11,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:10}},"KOLOR METALOWEGO \u0141A\u0143CUSZKA"),
-          ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-            METALOWY_KOLORY.map(function(mk){
-              var isAK=c.kolorLancuszka===mk.key||(mk.key==="srebrny"&&!c.kolorLancuszka);
-              return ce("button",{
-                key:mk.key,
-                onClick:function(){sc("kolorLancuszka",mk.key);},
-                style:togSt(isAK)
-              },isAK?"\u2713 "+mk.label:mk.label);
-            })
-          )
-        ):null
+        )
       ),
       // Strona obsługi
       // półautomat: zawsze pokaż wybór strony (także dla Duo)
