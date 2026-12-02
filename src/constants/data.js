@@ -5798,7 +5798,7 @@ export const PROD_TYPES =[
   {id:"karnisz_dek",label:"Karnisz dekoracyjny",icon:"📏"},
   {id:"plisa",label:"Plisa okienna",icon:"🪟"},
   {id:"tapeta",label:"Tapety ARTE",icon:"🎨"},
-  {id:"inny",label:"Inny",icon:"📦"}
+  {id:"inny",label:"Dodatki dekoracyjne",icon:"📦"}
 ];
 
 // ── GRUPY W SELEKTORZE TYPU PRODUKTU ────────────────────────────────────────
@@ -5808,7 +5808,7 @@ export const PROD_GROUPS =[
   {id:"karnisze",      label:"Karnisze",         types:["szyna","karnisz_dek"], brands:"karnisz_el"},
   {id:"tapety",        label:"Tapety i okładziny", types:["tapeta"]},
   // direct: grupa z jednym typem — klik w zakładkę od razu wybiera typ (bez karty "Inny" pod spodem)
-  {id:"inne",          label:"Inne",             types:["inny"], direct:true}
+  {id:"inne",          label:"Dodatki dekoracyjne", types:["inny"], direct:true}
 ];
 
 // Karnisze elektryczne: marka (= szyna) -> model. Kazdy model wskazuje istniejacy
@@ -6991,7 +6991,7 @@ export function calc(p){
     var inCena=+(String(c.innyCena==null?"":c.innyCena).replace(",","."))||0,inQty=par.qty||1;
     if(!inCena)return{total:0,lines:[],warn:null};
     total=inCena*inQty;
-    lines.push((p.innyNazwa||"Inny")+" "+formatPLN(inCena)+"/szt."+(inQty>1?" x"+inQty:""));
+    lines.push((p.innyNazwa||"Dodatki dekoracyjne")+" "+formatPLN(inCena)+"/szt."+(inQty>1?" x"+inQty:""));
   }else if(p.type==="szyna"){
     var lenCm=par.len||0,arc=par.arc||0,pts=par.pts||0,qty=par.qty||1;
     if(!lenCm)return{total:0,lines:[],warn:null};

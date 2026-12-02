@@ -276,7 +276,7 @@ export function buildSimplifiedPDFHtml(client,comm,montaz,variantLabel,roomVaria
         }else if(p.type==="shadow"){
           subtypeLabel=(p.c||{}).sModel==="uni"?"Roleta Shadow UNI":"Roleta Rzymska - model Shadow";
         }
-        var key=p.type==="inny"?(p.innyNazwa||"Inne"):(p.type==="zaluzja"?(subtypeLabel+"__"+p.id):(subtypeLabel||p.type));
+        var key=p.type==="inny"?(p.innyNazwa||"Dodatki dekoracyjne"):(p.type==="zaluzja"?(subtypeLabel+"__"+p.id):(subtypeLabel||p.type));
         if(!typeData[key]){typeData[key]={count:0,total:0,type:p.type,innyNazwa:p.innyNazwa,subtypeLabel:subtypeLabel,sewings:[]};typeOrder.push(key);}
         typeData[key].count+=(p.par&&p.par.qty?p.par.qty:1);typeData[key].total+=t;
         if(p.type==="zaslona"||p.type==="firana"){var si=sewingInfo(p);if(typeData[key].sewings.indexOf(si)<0)typeData[key].sewings.push(si);}
@@ -286,7 +286,7 @@ export function buildSimplifiedPDFHtml(client,comm,montaz,variantLabel,roomVaria
     var rows="";var items=[];
     typeOrder.forEach(function(key){
       var d=typeData[key];
-      var lbl=d.type==="inny"?(d.innyNazwa||"Inne"):(d.subtypeLabel||pluralProd(d.type,d.count));
+      var lbl=d.type==="inny"?(d.innyNazwa||"Dodatki dekoracyjne"):(d.subtypeLabel||pluralProd(d.type,d.count));
       var extra=d.sewings.length>0?" <span style=\"font-size:9px;color:#888;font-weight:400;\">("+d.sewings.join(", ")+")</span>":"";
       var isKpl=(d.type==="zaslona"||d.type==="firana");
       var hasQty=(d.type==="szyna"||d.type==="karnisz"||d.type==="prestige_round"||d.type==="prestige_square"||d.type==="karnisz_dek"||d.type==="roleta"||d.type==="shadow"||d.type==="shuttle"||d.type==="plisa"||d.type==="inny");
@@ -427,7 +427,7 @@ export function buildSimplifiedRows(client,selection,comm){
       else if(p.type==="prestige_round")subtypeLabel="Karnisz Prestige ROUND";
       else if(p.type==="prestige_square")subtypeLabel="Karnisz Prestige SQUARE";
       else if(p.type==="karnisz_dek")subtypeLabel="Karnisz dekoracyjny";
-      var key=p.type==="inny"?(p.innyNazwa||"Inne"):(p.type==="zaluzja"?(subtypeLabel+"__"+p.id):(subtypeLabel||p.type));
+      var key=p.type==="inny"?(p.innyNazwa||"Dodatki dekoracyjne"):(p.type==="zaluzja"?(subtypeLabel+"__"+p.id):(subtypeLabel||p.type));
       if(!typeData[key]){typeData[key]={count:0,total:0,type:p.type,innyNazwa:p.innyNazwa,subtypeLabel:subtypeLabel,sewings:[]};typeOrder.push(key);}
       typeData[key].count+=(p.par&&p.par.qty?p.par.qty:1);typeData[key].total+=t;
       if(p.type==="zaslona"||p.type==="firana"){var si=sewingInfo(p);if(typeData[key].sewings.indexOf(si)<0)typeData[key].sewings.push(si);}
@@ -435,7 +435,7 @@ export function buildSimplifiedRows(client,selection,comm){
     });});
     var items=[];
     typeOrder.forEach(function(key){var d=typeData[key];
-      var lbl=d.type==="inny"?(d.innyNazwa||"Inne"):(d.subtypeLabel||(d.type==="zaslona"?"Zas\u0142ony":d.type==="firana"?"Firany":d.type==="plisa"?(d.count===1?"Plisa":"Plisy"):d.type));
+      var lbl=d.type==="inny"?(d.innyNazwa||"Dodatki dekoracyjne"):(d.subtypeLabel||(d.type==="zaslona"?"Zas\u0142ony":d.type==="firana"?"Firany":d.type==="plisa"?(d.count===1?"Plisa":"Plisy"):d.type));
       var extra=d.sewings.length>0?" ("+d.sewings.join(", ")+")":"";
       var isKpl=d.type==="zaslona"||d.type==="firana";
       var hasQty=d.type==="szyna"||d.type==="karnisz"||d.type==="prestige_round"||d.type==="prestige_square"||d.type==="karnisz_dek"||d.type==="roleta"||d.type==="shadow"||d.type==="shuttle"||d.type==="plisa"||d.type==="inny";

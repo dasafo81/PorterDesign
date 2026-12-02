@@ -284,7 +284,7 @@ export function App(p){
   // co w buildOfferDetailRows/buildSimplifiedRows, żeby Podsumowanie pokazywało
   // ten sam produkt co Zamówienie/Wycena uproszczona i PDF-y wysyłane do klienta.
   function prodTypeLabel(p){
-    if(p.type==="inny")return p.innyNazwa||"Inny";
+    if(p.type==="inny")return p.innyNazwa||"Dodatki dekoracyjne";
     if(p.type==="roleta"){
       var rLblMap={relax:"Relax",print:"Print",back:"Back",front:"Front",cascade:"Cascade",duo:"Duo"};
       var m=(p.c||{}).rModel;
@@ -1951,7 +1951,7 @@ export function App(p){
       var wins0=curRoom.windows||[];
       var nOutside=wins0.filter(function(w){return w.outside;}).length;
       var newId=Date.now()+"_"+Math.random().toString(36).slice(2,7);
-      var newName="Inny"+(nOutside?" "+(nOutside+1):"");
+      var newName="Dodatki dekoracyjne"+(nOutside?" "+(nOutside+1):"");
       var newW={id:newId,name:newName,outside:true,isDefault:false,products:[{id:Date.now(),type:"inny",c:{},par:{},mp:null,fabName:null,fabP:null,fabW:null,fabMan:null}]};
       updateClient(curClientId,function(cl){
         return mg(cl,{rooms:(cl.rooms||[]).map(function(r){
@@ -2037,7 +2037,7 @@ export function App(p){
           ce("button",{
             onClick:addOutsideItem,
             style:{padding:"14px 18px",borderRadius:10,border:"1.5px dashed var(--bd2)",background:"transparent",color:"var(--t3)",fontSize:13,cursor:"pointer",width:"100%",textAlign:"left",marginTop:8}
-          },"+ Dodaj Inny (poduszki, narzuty, tapety\u2026)")
+          },"+ Dodaj dodatki dekoracyjne (poduszki, narzuty, tapety\u2026)")
         )
       );
     } else {
@@ -2126,7 +2126,7 @@ export function App(p){
         winRows.length?ce("div",{style:{marginBottom:16,border:"1px solid var(--bd2)",borderRadius:14,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}},winRows):null,
         ce("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
           Btn("+ Dodaj okno",function(){setShowWinModal(true);},false),
-          Btn("+ Dodaj Inny",addOutsideItem,false)
+          Btn("+ Dodaj dodatki dekoracyjne",addOutsideItem,false)
         )
       );
     }
