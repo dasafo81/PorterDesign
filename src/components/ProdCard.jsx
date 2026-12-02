@@ -62,6 +62,32 @@ export function Section(p){
   );
 }
 
+// ── Układ paneli konfiguratora karniszy: grupy, wiersze opcji, kafelki ──
+export function Grp(p){
+  return ce("div",{style:{background:"var(--bg2)",border:"1px solid var(--bd3)",borderRadius:14,padding:"14px 16px 16px",marginBottom:12}},
+    ce("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:14}},
+      ce("span",{"aria-hidden":"true",style:{width:4,height:16,borderRadius:2,background:"var(--violet)",flexShrink:0}}),
+      ce("span",{style:{fontSize:13,fontWeight:700,color:"var(--t1)",letterSpacing:"0.07em",textTransform:"uppercase"}},p.title)
+    ),
+    ce("div",{style:{display:"flex",flexDirection:"column",gap:16}},React.Children.toArray(p.children))
+  );
+}
+export function OptRow(p){
+  return ce("div",null,
+    p.label?ce("div",{style:{fontSize:12,color:"var(--t2)",fontWeight:600,letterSpacing:"0.06em",textTransform:"uppercase",marginBottom:8}},p.label):null,
+    React.Children.toArray(p.children)
+  );
+}
+export function OptGrid(p){
+  return ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax("+(p.min||190)+"px,1fr))",gap:8}},p.children);
+}
+export function OptChip(p){
+  return ce("button",{type:"button","aria-pressed":!!p.active,onClick:p.onClick,style:{padding:"9px 12px",borderRadius:11,border:"none",background:"var(--bg)",boxShadow:p.active?"var(--nm-in)":"var(--nm-out-sm)",color:p.active?"var(--violet-dark)":"var(--t1)",cursor:"pointer",textAlign:"left",width:"100%",minHeight:52,boxSizing:"border-box",display:"flex",flexDirection:"column",justifyContent:"center",transition:"box-shadow .15s,color .15s"}},
+    ce("span",{style:{fontSize:14,fontWeight:p.active?700:500,lineHeight:1.25}},p.label),
+    p.sub?ce("span",{style:{fontSize:12,marginTop:2,fontWeight:500,color:p.active?"var(--violet-dark)":"var(--t3)"}},p.sub):null
+  );
+}
+
 export function FabPicker(p){
   var qs=useState("");var q=qs[0],setQ=qs[1];
   var os=useState(false);var open=os[0],setOpen=os[1];
@@ -495,15 +521,13 @@ export function ProdCard(p){
   );
 
   // Strona silnika + typ ruchu: jedna linia (zawija sie dopiero na waskim ekranie).
-  function motorRow(){
+  function motorRow(o){
     var MLB={fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:8};
     function mBtn(cur,key,label,field){
-      var isA=cur===key;
-      return ce("button",{key:key,onClick:function(){sc(field,key);},style:{padding:"10px 18px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
-        isA?"\u2713 "+label:label);
+      return ce(Chip,{key:key,label:label,active:cur===key,onClick:function(){sc(field,key);}});
     }
     var side=c.motorSide||"lewo",mt=c.motorType||"kurtyna";
-    return ce("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"flex-start",columnGap:24,rowGap:12,marginBottom:14}},
+    return ce("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"flex-start",columnGap:24,rowGap:12,marginBottom:(o&&o.noMb)?0:14}},
       ce("div",null,
         ce("label",{style:MLB},"STRONA SILNIKA"),
         ce("div",{style:{display:"flex",gap:8}},
@@ -516,6 +540,67 @@ export function ProdCard(p){
           [{key:"kurtyna",label:"Kurtyna"},{key:"lewostronny",label:"Lewostronny"},{key:"prawostronny",label:"Prawostronny"}].map(function(x){return mBtn(mt,x.key,x.label,"motorType");})
         )
       )
+    );
+  }
+
+  // Wspólne klocki paneli Premium / Somfy
+  function dimGrp(widths){
+    return ce(Grp,{title:"Wymiary i ilość"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
+        ce(Fld,{label:"Szerokość pomieszczenia (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.roomW||"",onChange:function(ev){sp("roomW",ev.target.value);},placeholder:"–",style:IST})),
+        ce(Fld,{label:"Wysokość pomieszczenia (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.hKm||"",onChange:function(ev){sp("hKm",ev.target.value);},placeholder:"–",style:IST})),
+        ce(Fld,{label:"Długość karnisza (cm)"},
+          ce("select",{value:par.len||"",onChange:function(ev){sp("len",ev.target.value);},style:Object.assign({},IST,{cursor:"pointer"})},
+            ce("option",{value:""},"— wybierz —"),
+            widths.map(function(w){return ce("option",{key:w,value:w},w+" cm");})
+          )
+        ),
+        ce(Fld,{label:"Ilość sztuk"},ce("input",{type:"text",inputMode:"numeric",value:par.qty||"",onChange:function(ev){sp("qty",ev.target.value);},placeholder:"1",style:IST}))
+      )
+    );
+  }
+  function qtyFld(key){
+    return ce(Fld,{label:"Ilość (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par[key]||"",onChange:function(ev){sp(key,ev.target.value);},placeholder:"1",style:Object.assign({},IST,{width:90})}));
+  }
+  // Ramka z opcjami zależnymi od wybranego wariantu (kolor, ilość) — pod kafelkami.
+  function subBox(){
+    var kids=Array.prototype.slice.call(arguments).filter(Boolean);
+    return ce.apply(null,["div",{style:{display:"flex",flexWrap:"wrap",gap:16,alignItems:"flex-end",marginTop:10,padding:"10px 12px",borderRadius:10,background:"var(--bg)",border:"1px dashed var(--bd2)"}}].concat(kids));
+  }
+  function colorFld(label,cur,items,field){
+    return ce(Fld,{label:label},ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+      items.map(function(k){return ce(Chip,{key:k.v,label:k.l,active:cur===k.v,onClick:function(){sc(field,k.v);}});})));
+  }
+  function toggleChip(label,on,fn){
+    return ce(Chip,{label:(on?"✓ ":"")+label,active:on,onClick:fn});
+  }
+  function waveRow(){
+    return ce(OptRow,{label:"System fali (WAVE)"},
+      ce(OptGrid,{min:170},
+        [{v:null,l:"Standard (ślizgi)"},{v:"w60",l:"WAVE 60 mm"},{v:"w80",l:"WAVE 80 mm"}].map(function(w){
+          return ce(OptChip,{key:w.v||"std",label:w.l,active:(c.wave||null)===w.v,onClick:function(){sc("wave",w.v);}});
+        })
+      )
+    );
+  }
+  function optPick(label,list,cur,field,mult,qtyKey,extra){
+    var act=list.find(function(x){return x.v===cur;});
+    return ce(OptRow,{label:label},
+      ce(OptGrid,null,
+        list.map(function(o){
+          return ce(OptChip,{key:o.v,label:o.l,sub:o.c>0?Math.round(o.c*mult)+" zł":null,active:cur===o.v,onClick:function(){sc(field,o.v);}});
+        })
+      ),
+      (act&&act.v!=="brak")?subBox(extra,qtyFld(qtyKey)):null
+    );
+  }
+  function bendGrp(hint){
+    return ce(Grp,{title:"Gięcie"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
+        ce(Fld,{label:"Punktowe (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
+        ce(Fld,{label:"Łuk ciągły (mb)"},ce("input",{type:"text",inputMode:"numeric",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST}))
+      ),
+      hint?ce("div",{style:{fontSize:12,color:"var(--t3)",marginTop:-6}},hint):null
     );
   }
 
@@ -1942,193 +2027,80 @@ export function ProdCard(p){
       ):null
     );
   }else if(prod.type==="karnisz"&&c.kBrand==="premium"){
-    // \u2500\u2500 PREMIUM LINE \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+    // ── PREMIUM LINE ────────────────────────────────────────────────
     var plNap=c.plNap||"am75_3w";
-    var PLBL={fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:8};
     form=ce(Fragment,null,
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
-        ce(Fld,{label:"ILO\u015a\u0106 SZTUK"},ce("input",{type:"text",inputMode:"numeric",value:par.qty||"",onChange:function(ev){sp("qty",ev.target.value);},placeholder:"1",style:IST})),
-        ce(Fld,{label:"D\u0141UGO\u015a\u0106 (cm)"},
-          ce("select",{value:par.len||"",onChange:function(ev){sp("len",ev.target.value);},style:Object.assign({},IST,{cursor:"pointer"})},
-            ce("option",{value:""},"\u2014 wybierz \u2014"),
-            PL_WIDTHS.map(function(w){return ce("option",{key:w,value:w},w+" cm");})
+      dimGrp(PL_WIDTHS),
+      ce(Grp,{title:"Napęd"},
+        ce(OptRow,null,
+          ce(OptGrid,null,
+            PL_NAPEDY.map(function(n){
+              return ce(OptChip,{key:n.v,label:n.l,active:plNap===n.v,onClick:function(){sc("plNap",n.v);}});
+            })
           )
-        )
-      ),
-      ce("div",{style:{marginBottom:14,padding:"8px 12px",background:"var(--bg2)",borderRadius:8,border:"1px solid var(--bd2)",fontSize:12,color:"var(--t2)"}},
-        "\u2139\ufe0f Realizujemy wy\u0142\u0105cznie w wersji SLIM \u2014 dop\u0142ata za szyn\u0119 SLIM i wsporniki s\u0105 doliczane automatycznie."),
-      ce("div",{style:{marginBottom:14}},
-        ce("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}},
-          ce("label",{style:Object.assign({},PLBL,{display:"inline-block",marginBottom:0,marginRight:4})},"KOLOR SZYNY SLIM"),
-          RAIL_SLIM_KOLORY.map(function(k){
-            return ce(Chip,{key:k.v,label:k.l,active:(c.plKolor||"bialy")===k.v,onClick:function(){sc("plKolor",k.v);}});
-          })
-        )
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:PLBL},"NAP\u0118D"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          PL_NAPEDY.map(function(n){
-            return ce(Chip,{key:n.v,label:n.l,active:plNap===n.v,onClick:function(){sc("plNap",n.v);}});
-          })
-        )
-      ),
-      plNap==="am75_aku"?ce("div",{style:{marginBottom:14,display:"flex",alignItems:"center",gap:12}},
-        ce("input",{type:"checkbox",id:"pl-lad",checked:!!c.lad,onChange:function(ev){sc("lad",ev.target.checked||undefined);},style:{width:18,height:18,cursor:"pointer"}}),
-        ce("label",{htmlFor:"pl-lad",style:{fontSize:14,cursor:"pointer",color:"var(--t1)"}},"\u0141adowarka do silnika akumulatorowego (+"+Math.round(PL_LADOWARKA*PL_MULT)+" z\u0142)")
-      ):null,
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:PLBL},"SYSTEM FALI (WAVE)"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          [{v:null,l:"Standard (\u015blizgi)"},{v:"w60",l:"WAVE 60 mm"},{v:"w80",l:"WAVE 80 mm"}].map(function(w){
-            return ce(Chip,{key:w.v||"std",label:w.l,active:(c.wave||null)===w.v,onClick:function(){sc("wave",w.v);}});
-          })
-        )
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:PLBL},"PILOT"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          PL_PILOTY.map(function(pl){
-            return ce(Chip,{key:pl.v,label:pl.l+(pl.c>0?" "+Math.round(pl.c*PL_MULT)+" z\u0142":""),active:(c.plPilot||"brak")===pl.v,onClick:function(){sc("plPilot",pl.v);}});
-          })
         ),
-        (c.plPilot&&c.plPilot!=="brak")?ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:10}},
-          ce(Fld,{label:"KOLOR PILOTA"},
-            ce("div",{style:{display:"flex",gap:8}},
-              PL_PILOT_KOLORY.map(function(k){
-                return ce(Chip,{key:k.v,label:k.l,active:(c.plPilotKolor||"bialy")===k.v,onClick:function(){sc("plPilotKolor",k.v);}});
-              })
-            )
-          ),
-          ce(Fld,{label:"ILO\u015a\u0106 (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.plPilotQty||"",onChange:function(ev){sp("plPilotQty",ev.target.value);},placeholder:"1",style:IST}))
-        ):null
+        plNap==="am75_aku"?ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+          toggleChip("Ładowarka do silnika akumulatorowego (+"+Math.round(PL_LADOWARKA*PL_MULT)+" zł)",!!c.lad,function(){sc("lad",c.lad?undefined:true);})
+        ):null,
+        motorRow({noMb:true})
       ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:PLBL},"PRZE\u0141\u0104CZNIK \u015aCIENNY"),
+      ce(Grp,{title:"Szyna i fala"},
+        ce("div",{style:{padding:"8px 12px",background:"var(--bg)",borderRadius:8,border:"1px solid var(--bd2)",fontSize:12,color:"var(--t2)"}},
+          "ℹ️ Realizujemy wyłącznie w wersji SLIM — dopłata za szynę SLIM i wsporniki są doliczane automatycznie."),
+        colorFld("Kolor szyny SLIM",c.plKolor||"bialy",RAIL_SLIM_KOLORY,"plKolor"),
+        waveRow()
+      ),
+      ce(Grp,{title:"Sterowanie"},
+        optPick("Pilot",PL_PILOTY,c.plPilot||"brak","plPilot",PL_MULT,"plPilotQty",
+          colorFld("Kolor pilota",c.plPilotKolor||"bialy",PL_PILOT_KOLORY,"plPilotKolor")),
+        optPick("Przełącznik ścienny",PL_PRZELACZNIKI,c.plPrzel||"brak","plPrzel",PL_MULT,"plPrzelQty"),
         ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          PL_PRZELACZNIKI.map(function(pz){
-            return ce(Chip,{key:pz.v,label:pz.l+(pz.c>0?" "+Math.round(pz.c*PL_MULT)+" z\u0142":""),active:(c.plPrzel||"brak")===pz.v,onClick:function(){sc("plPrzel",pz.v);}});
-          })
-        ),
-        (c.plPrzel&&c.plPrzel!=="brak")?ce("div",{style:{marginTop:10,maxWidth:200}},
-          ce(Fld,{label:"ILO\u015a\u0106 (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.plPrzelQty||"",onChange:function(ev){sp("plPrzelQty",ev.target.value);},placeholder:"1",style:IST}))
-        ):null
+          toggleChip(PL_CENTRALKA.l+" (+"+Math.round(PL_CENTRALKA.c*PL_MULT)+" zł)",!!c.plCentralka,function(){sc("plCentralka",c.plCentralka?undefined:true);})
+        )
       ),
-      ce("div",{style:{marginBottom:14,display:"flex",alignItems:"center",gap:12}},
-        ce("input",{type:"checkbox",id:"pl-centralka",checked:!!c.plCentralka,onChange:function(ev){sc("plCentralka",ev.target.checked||undefined);},style:{width:18,height:18,cursor:"pointer"}}),
-        ce("label",{htmlFor:"pl-centralka",style:{fontSize:14,cursor:"pointer",color:"var(--t1)"}},PL_CENTRALKA.l+" (+"+Math.round(PL_CENTRALKA.c*PL_MULT)+" z\u0142)")
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:PLBL},"GI\u0118CIE"),
-        ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
-          ce(Fld,{label:"PUNKTOWE (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
-          ce(Fld,{label:"\u0141UK CI\u0104G\u0141Y (mb)"},ce("input",{type:"text",inputMode:"numeric",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST}))
-        ),
-        (parseInt(par.pt)||0)>1?ce("div",{style:{marginTop:6,fontSize:11,color:"var(--t3)"}},"Pierwsze gi\u0119cie "+Math.round(122*PL_MULT)+" z\u0142, ka\u017cde nast\u0119pne "+Math.round(244*PL_MULT)+" z\u0142 (wg cennika)."):null
-      ),
-      motorRow()
+      bendGrp((parseInt(par.pt)||0)>1?"Pierwsze gięcie "+Math.round(122*PL_MULT)+" zł, każde następne "+Math.round(244*PL_MULT)+" zł (wg cennika).":null)
     );
   }else if(prod.type==="karnisz"&&c.kBrand==="somfy"){
-    // \u2500\u2500 MD LINE (Somfy) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+    // ── MD LINE (Somfy) ─────────────────────────────────────────────
     var mdNap=c.mdNap||"movelite_wt";
     var mdNapObj=MD_NAPEDY.find(function(x){return x.v===mdNap;})||MD_NAPEDY[0];
     var mdLenNum=parseInt(par.len)||0;
-    var MDBL={fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:8};
     form=ce(Fragment,null,
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
-        ce(Fld,{label:"ILO\u015a\u0106 SZTUK"},ce("input",{type:"text",inputMode:"numeric",value:par.qty||"",onChange:function(ev){sp("qty",ev.target.value);},placeholder:"1",style:IST})),
-        ce(Fld,{label:"D\u0141UGO\u015a\u0106 (cm)"},
-          ce("select",{value:par.len||"",onChange:function(ev){sp("len",ev.target.value);},style:Object.assign({},IST,{cursor:"pointer"})},
-            ce("option",{value:""},"\u2014 wybierz \u2014"),
-            MD_WIDTHS.map(function(w){return ce("option",{key:w,value:w},w+" cm");})
-          )
-        )
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"NAP\u0118D"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          MD_NAPEDY.map(function(n){
-            return ce(Chip,{key:n.v,label:n.l+" (do "+n.maxW+" cm)",active:mdNap===n.v,onClick:function(){sc("mdNap",n.v);}});
-          })
-        ),
-        (mdLenNum&&mdLenNum>mdNapObj.maxW)?ce("div",{style:{marginTop:8,padding:"8px 12px",background:"var(--wb)",border:"1px solid var(--wbd)",borderRadius:8,fontSize:12,color:"var(--wt)"}},
-          "\u26A0\ufe0f "+mdNapObj.l+" dost\u0119pny tylko do "+mdNapObj.maxW+" cm."):null
-      ),
-      mdNap==="movelite_rts_aku"?ce("div",{style:{marginBottom:14,display:"flex",alignItems:"center",gap:12}},
-        ce("input",{type:"checkbox",id:"md-lad",checked:!!c.lad,onChange:function(ev){sc("lad",ev.target.checked||undefined);},style:{width:18,height:18,cursor:"pointer"}}),
-        ce("label",{htmlFor:"md-lad",style:{fontSize:14,cursor:"pointer",color:"var(--t1)"}},"\u0141adowarka do akumulatora Movelite (+"+Math.round(MD_LADOWARKA*MD_MULT)+" z\u0142)")
-      ):null,
-      ce("div",{style:{marginBottom:14,display:"flex",flexDirection:"column",gap:10}},
-        ce("label",{style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:14,color:"var(--t1)"}},
-          ce("input",{type:"checkbox",checked:!!c.mdSlim,onChange:function(ev){sc("mdSlim",ev.target.checked||undefined);}}),
-          "Szyna SLIM (dop\u0142ata opcjonalna)"
-        ),
-        c.mdSlim?ce("div",{style:{marginLeft:28,marginTop:4}},
-          ce("div",{style:{fontSize:11,color:"var(--t3)",marginBottom:6}},"KOLOR SZYNY SLIM"),
-          ce("div",{style:{display:"flex",gap:8}},
-            RAIL_SLIM_KOLORY.map(function(k){
-              return ce(Chip,{key:k.v,label:k.l,active:(c.mdKolor||"bialy")===k.v,onClick:function(){sc("mdKolor",k.v);}});
+      dimGrp(MD_WIDTHS),
+      ce(Grp,{title:"Napęd"},
+        ce(OptRow,null,
+          ce(OptGrid,{min:200},
+            MD_NAPEDY.map(function(n){
+              return ce(OptChip,{key:n.v,label:n.l,sub:"do "+n.maxW+" cm",active:mdNap===n.v,onClick:function(){sc("mdNap",n.v);}});
             })
-          )
+          ),
+          (mdLenNum&&mdLenNum>mdNapObj.maxW)?ce("div",{style:{marginTop:8,padding:"8px 12px",background:"var(--wb)",border:"1px solid var(--wbd)",borderRadius:8,fontSize:12,color:"var(--wt)"}},
+            "⚠️ "+mdNapObj.l+" dostępny tylko do "+mdNapObj.maxW+" cm."):null
+        ),
+        mdNap==="movelite_rts_aku"?ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+          toggleChip("Ładowarka do akumulatora Movelite (+"+Math.round(MD_LADOWARKA*MD_MULT)+" zł)",!!c.lad,function(){sc("lad",c.lad?undefined:true);})
         ):null,
-        ce("label",{style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:14,color:"var(--t1)"}},
-          ce("input",{type:"checkbox",checked:!!c.mdPodtynk,onChange:function(ev){sc("mdPodtynk",ev.target.checked||undefined);}}),
-          "Wersja podtynkowa"
+        motorRow({noMb:true})
+      ),
+      ce(Grp,{title:"Szyna i fala"},
+        ce(OptRow,{label:"Wersja"},
+          ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+            toggleChip("Szyna SLIM (dopłata opcjonalna)",!!c.mdSlim,function(){sc("mdSlim",c.mdSlim?undefined:true);}),
+            toggleChip("Wersja podtynkowa",!!c.mdPodtynk,function(){sc("mdPodtynk",c.mdPodtynk?undefined:true);})
+          ),
+          c.mdSlim?subBox(colorFld("Kolor szyny SLIM",c.mdKolor||"bialy",RAIL_SLIM_KOLORY,"mdKolor")):null
+        ),
+        waveRow()
+      ),
+      ce(Grp,{title:"Sterowanie"},
+        optPick("Pilot",MD_PILOTY,c.mdPilot||"brak","mdPilot",MD_MULT,"mdPilotQty"),
+        optPick("Pilot ścienny SMOOVE",MD_SCIENNE,c.mdScienny||"brak","mdScienny",MD_MULT,"mdScQty"),
+        optPick("Przełącznik ścienny",MD_PRZELACZNIKI,c.mdPrzel||"brak","mdPrzel",MD_MULT,"mdPrzelQty"),
+        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+          toggleChip(MD_CENTRALKA.l+" (+"+Math.round(MD_CENTRALKA.c*MD_MULT)+" zł)",!!c.mdCentralka,function(){sc("mdCentralka",c.mdCentralka?undefined:true);})
         )
       ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"SYSTEM FALI (WAVE)"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          [{v:null,l:"Standard (\u015blizgi)"},{v:"w60",l:"WAVE 60 mm"},{v:"w80",l:"WAVE 80 mm"}].map(function(w){
-            return ce(Chip,{key:w.v||"std",label:w.l,active:(c.wave||null)===w.v,onClick:function(){sc("wave",w.v);}});
-          })
-        )
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"PILOT"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          MD_PILOTY.map(function(pl){
-            return ce(Chip,{key:pl.v,label:pl.l+(pl.c>0?" "+Math.round(pl.c*MD_MULT)+" z\u0142":""),active:(c.mdPilot||"brak")===pl.v,onClick:function(){sc("mdPilot",pl.v);}});
-          })
-        ),
-        (c.mdPilot&&c.mdPilot!=="brak")?ce("div",{style:{marginTop:10,maxWidth:200}},
-          ce(Fld,{label:"ILO\u015a\u0106 (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.mdPilotQty||"",onChange:function(ev){sp("mdPilotQty",ev.target.value);},placeholder:"1",style:IST}))
-        ):null
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"PILOT \u015aCIENNY SMOOVE"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          MD_SCIENNE.map(function(sc2){
-            return ce(Chip,{key:sc2.v,label:sc2.l+(sc2.c>0?" "+Math.round(sc2.c*MD_MULT)+" z\u0142":""),active:(c.mdScienny||"brak")===sc2.v,onClick:function(){sc("mdScienny",sc2.v);}});
-          })
-        ),
-        (c.mdScienny&&c.mdScienny!=="brak")?ce("div",{style:{marginTop:10,maxWidth:200}},
-          ce(Fld,{label:"ILO\u015a\u0106 (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.mdScQty||"",onChange:function(ev){sp("mdScQty",ev.target.value);},placeholder:"1",style:IST}))
-        ):null
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"PRZE\u0141\u0104CZNIK \u015aCIENNY"),
-        ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
-          MD_PRZELACZNIKI.map(function(pz){
-            return ce(Chip,{key:pz.v,label:pz.l+(pz.c>0?" "+Math.round(pz.c*MD_MULT)+" z\u0142":""),active:(c.mdPrzel||"brak")===pz.v,onClick:function(){sc("mdPrzel",pz.v);}});
-          })
-        ),
-        (c.mdPrzel&&c.mdPrzel!=="brak")?ce("div",{style:{marginTop:10,maxWidth:200}},
-          ce(Fld,{label:"ILO\u015a\u0106 (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.mdPrzelQty||"",onChange:function(ev){sp("mdPrzelQty",ev.target.value);},placeholder:"1",style:IST}))
-        ):null
-      ),
-      ce("div",{style:{marginBottom:14,display:"flex",alignItems:"center",gap:12}},
-        ce("input",{type:"checkbox",id:"md-centralka",checked:!!c.mdCentralka,onChange:function(ev){sc("mdCentralka",ev.target.checked||undefined);},style:{width:18,height:18,cursor:"pointer"}}),
-        ce("label",{htmlFor:"md-centralka",style:{fontSize:14,cursor:"pointer",color:"var(--t1)"}},MD_CENTRALKA.l+" (+"+Math.round(MD_CENTRALKA.c*MD_MULT)+" z\u0142)")
-      ),
-      ce("div",{style:{marginBottom:14}},
-        ce("label",{style:MDBL},"GI\u0118CIE"),
-        ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
-          ce(Fld,{label:"PUNKTOWE (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
-          ce(Fld,{label:"\u0141UK CI\u0104G\u0141Y (mb)"},ce("input",{type:"text",inputMode:"numeric",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST}))
-        )
-      ),
-      motorRow()
+      bendGrp(null)
     );
   }else if(prod.type==="karnisz"){
     var kPow=c.kpow||"siec";
@@ -2728,7 +2700,7 @@ export function ProdCard(p){
   }
 
   // ▼ NOWE: szerokość pomieszczenia — wszystkie karnisze/szyny
-  if(["karnisz","prestige_round","prestige_square","shuttle"].indexOf(prod.type)>=0){
+  if(!(prod.type==="karnisz"&&(c.kBrand==="premium"||c.kBrand==="somfy"))&&["karnisz","prestige_round","prestige_square","shuttle"].indexOf(prod.type)>=0){
     // Wysokosc pomieszczenia (tylko karnisze elektryczne Premium/Somfy/Prestige) — w jednej linii z szerokoscia.
     var roomHKey=prod.type==="karnisz"?"hKm":(prod.type==="prestige_round"||prod.type==="prestige_square")?"hPres":null;
     form=ce(Fragment,null,
