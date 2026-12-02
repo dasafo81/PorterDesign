@@ -184,3 +184,15 @@ export function FilterTag(p) {
       background: "var(--violet-l)", color: "var(--violet-dark)", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" } },
     p.label, ce("span", { "aria-hidden": "true", style: { fontSize: 14, lineHeight: 1, padding: "0 4px" } }, "×"));
 }
+
+// ── Wiersz „ilość + opis” (dopłaty, sterowanie): pole liczbowe z lewej, nazwa z prawej ──
+export function QtyRow(p) {
+  return ce("label", { style: { display: "flex", alignItems: "center", gap: 12, padding: "6px 10px", borderRadius: 10, background: "var(--bg)", border: "1px solid var(--bd3)", cursor: "text" } },
+    ce("input", { type: "text", inputMode: "numeric", value: p.value || "", onChange: function(e) { p.onChange(e.target.value); }, placeholder: "0",
+      style: Object.assign({}, S.input, { width: 64, textAlign: "center", padding: "6px 8px" }) }),
+    ce("span", { style: { fontSize: 14, color: "var(--t1)", lineHeight: 1.3 } }, p.label)
+  );
+}
+export function QtyGrid(p) {
+  return ce("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 8 } }, p.children);
+}
