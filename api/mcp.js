@@ -1,11 +1,16 @@
 // api/mcp.js
-// Vercel Edge Function — zdalny serwer MCP (Streamable HTTP, bezstanowy, tylko odczyt).
-// Pozwala Claude przeszukiwać klientów, wyceny i katalog My DecoLab.
+// Vercel Edge Function — zdalny serwer MCP (Streamable HTTP, bezstanowy).
+// Pozwala Claude przeszukiwać i edytować klientów, kontrahentów, zlecenia CRM
+// i magazyn My DecoLab oraz czytać wyceny, faktury i katalog.
 //
 // Bezpieczeństwo: wszystkie zapytania do Supabase idą z tokenem ZALOGOWANEGO
-// użytkownika (nie service role), więc RLS po tenant_id izoluje dane tenantów.
-// Zapis jest niedostępny. Ceny zakupu, marże i koszty zleceń są domyślnie ukryte
-// (włącza je MCP_EXPOSE_PURCHASE_PRICES=1).
+// użytkownika (nie service role), więc RLS po tenant_id (i bramka subskrypcji)
+// izoluje dane tenantów — dotyczy też zapisu.
+// Zapis = tylko dodawanie i edycja wąskiej, jawnej listy pól (bez usuwania,
+// bez ruszania treści wyceny `rooms`, bez faktur). Wyłącznik: MCP_READ_ONLY=1.
+// Ceny zakupu, marże i koszty zleceń są domyślnie ukryte
+// (włącza je MCP_EXPOSE_PURCHASE_PRICES=1; tylko wtedy działają też narzędzia
+// zapisu kosztów zleceń).
 //
 // Autoryzacja: Bearer = access_token Supabase. Metadane OAuth (RFC 9728) wskazują
 // Supabase Auth jako serwer autoryzacji (wymaga włączonego OAuth server w Supabase).
@@ -15,19 +20,21 @@ export const config = { runtime: 'edge' };
 const SB_URL = process.env.SUPABASE_URL || 'https://rkcidwusjzvfwxszotnb.supabase.co';
 const SB_ANON = process.env.SUPABASE_ANON_KEY;
 const EXPOSE_PURCHASE = process.env.MCP_EXPOSE_PURCHASE_PRICES === '1';
+const READ_ONLY = process.env.MCP_READ_ONLY === '1';
 const MAX_LIMIT = 25;
 const PROTOCOL = '2025-06-18';
 
 const WINDOW_MS = 60 * 1000;
 const MAX_REQ = 60;
+const MAX_WRITES = 20; // zapisów na minutę na użytkownika
 const buckets = new Map();
 
-function rateLimited(key) {
+function rateLimited(key, max = MAX_REQ) {
   const now = Date.now();
   const b = buckets.get(key);
   if (!b || now - b.t >= WINDOW_MS) { buckets.set(key, { t: now, n: 1 }); return false; }
   b.n += 1;
-  return b.n > MAX_REQ;
+  return b.n > max;
 }
 
 function cors() {
@@ -314,8 +321,312 @@ async function callTool(name, a, token) {
   throw new Error('Nieznane narzędzie');
 }
 
+// ── Zapis ──────────────────────────────────────────────────────────────────
+// REST do Supabase z tokenem użytkownika; zwraca zapisane wiersze.
+async function sbWrite(token, method, path, body) {
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: SB_ANON, Authorization: `Bearer ${token}`, Accept: 'application/json',
+      'Content-Type': 'application/json', Prefer: 'return=representation',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    let msg = '';
+    try { msg = (await r.json()).message || ''; } catch { /* brak treści */ }
+    throw new Error(`Supabase ${r.status}${msg ? ': ' + String(msg).slice(0, 200) : ''}`);
+  }
+  return r.json();
+}
+
+// Walidatory pól. Każdy zwraca wartość gotową do zapisu albo rzuca błąd.
+const V = {
+  text: (max = 300, { required = false } = {}) => (v, k) => {
+    if (v === null) v = '';
+    if (typeof v !== 'string') throw new Error(`Pole ${k} musi być tekstem`);
+    v = v.trim();
+    if (required && !v) throw new Error(`Pole ${k} nie może być puste`);
+    if (v.length > max) throw new Error(`Pole ${k} jest za długie (max ${max})`);
+    return v;
+  },
+  enumv: (k0) => (v, k) => { if (!ENUM.test(String(v))) throw new Error(`Nieprawidłowa wartość: ${k || k0}`); return String(v); },
+  oneOf: (list) => (v, k) => { if (!list.includes(v)) throw new Error(`Pole ${k}: dozwolone ${list.join(' | ')}`); return v; },
+  num: (min = 0, max = 1e9) => (v, k) => {
+    const n = Number(v);
+    if (typeof v === 'boolean' || v === '' || v === null || !Number.isFinite(n) || n < min || n > max) throw new Error(`Pole ${k} musi być liczbą ${min}–${max}`);
+    return n;
+  },
+  int: (min = 0, max = 1e6) => (v, k) => {
+    const n = Number(v);
+    if (typeof v === 'boolean' || v === '' || v === null || !Number.isInteger(n) || n < min || n > max) throw new Error(`Pole ${k} musi być liczbą całkowitą ${min}–${max}`);
+    return n;
+  },
+  bool: (v, k) => { if (typeof v !== 'boolean') throw new Error(`Pole ${k} musi być true/false`); return v; },
+  id: (v, k) => { if (!isId(v)) throw new Error(`Nieprawidłowe ${k}`); return Number(v); },
+  uuid: (v, k) => { if (!UUID.test(String(v))) throw new Error(`Nieprawidłowe ${k}`); return String(v); },
+  // data RRRR-MM-DD; null/'' czyści pole
+  date: (v, k) => { if (v === null || v === '') return null; const d = isoDate(v); if (!d) throw new Error(`Pole ${k}: oczekiwano RRRR-MM-DD`); return d; },
+  // data albo data i godzina ISO (RRRR-MM-DDTGG:MM); null/'' czyści pole
+  datetime: (v, k) => {
+    if (v === null || v === '') return null;
+    if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})?)?$/.test(String(v)) || Number.isNaN(Date.parse(String(v)))) throw new Error(`Pole ${k}: oczekiwano RRRR-MM-DD lub RRRR-MM-DDTGG:MM`);
+    return String(v);
+  },
+  tags: (v, k) => {
+    if (!Array.isArray(v) || v.length > 20 || v.some((t) => typeof t !== 'string' || t.length > 40)) throw new Error(`Pole ${k}: lista max 20 tekstów (max 40 znaków)`);
+    return v.map((t) => t.trim()).filter(Boolean);
+  },
+};
+
+// Buduje patch tylko z pól dozwolonych w `spec`; nieznane pola są ignorowane.
+function buildPatch(a, spec) {
+  const p = {};
+  for (const k of Object.keys(spec)) if (a[k] !== undefined) p[k] = spec[k](a[k], k);
+  return p;
+}
+function requireFields(p, spec, label) {
+  if (!Object.keys(p).length) throw new Error(`Podaj co najmniej jedno pole do zmiany (${label}): ${Object.keys(spec).join(', ')}`);
+}
+
+const CONTACT_SPEC = {
+  name: V.text(200, { required: true }), kind: V.oneOf(['firma', 'osoba']), role: V.oneOf(['klient', 'dostawca', 'oba']),
+  nip: V.text(20), regon: V.text(20), street: V.text(200), postal: V.text(20), city: V.text(100),
+  email: V.text(200), phone: V.text(40), default_payment_days: V.int(0, 365), tags: V.tags, notes: V.text(2000),
+};
+const CLIENT_SPEC = {
+  name: V.text(200, { required: true }), addr: V.text(200), postal: V.text(20), city: V.text(100),
+  phone: V.text(40), email: V.text(200), status: V.enumv('status'), quote_label: V.text(100), contact_id: V.uuid,
+};
+const STAGES = ['pomiar', 'wycena', 'zaliczka', 'zamowienie', 'realizacja', 'montaz', 'posprzedazowa', 'zakonczone', 'odrzucone'];
+const DEAL_SPEC = {
+  stage: V.oneOf(STAGES), notes: V.text(5000),
+  visit_date: V.datetime, delivery_date: V.datetime, delivery_date2: V.datetime, followup_date: V.datetime,
+  deadline: V.date, order_hardware: V.bool, order_fabric: V.bool, order_sewing: V.bool,
+  sewing_house: V.text(200), sewing_sent_date: V.date, sewing_term: V.text(200),
+};
+const COST_SPEC = {
+  kind: V.oneOf(['tkanina', 'szycie', 'osprzet', 'montaz', 'transport', 'inne']), amount: V.num(0, 1e7),
+  supplier: V.text(200), installer_name: V.text(200), paid_at: V.date, planned_delivery: V.date, actual_delivery: V.date, note: V.text(1000),
+};
+const WAREHOUSE_SPEC = {
+  category: V.oneOf(['tkanina', 'mechanizm', 'gotowy', 'probnik', 'szyna']), name: V.text(200, { required: true }),
+  quantity: V.num(0, 1e7), unit: V.text(20), color: V.text(100), supplier: V.text(200), location: V.text(200),
+  notes: V.text(1000), length_cm: V.int(0, 100000),
+};
+
+// Opis schematu JSON dla narzędzi na podstawie tego samego `spec`.
+const FIELD_DOC = {
+  default_payment_days: { type: 'integer' }, tags: { type: 'array', items: { type: 'string' } },
+  quantity: { type: 'number' }, amount: { type: 'number' }, length_cm: { type: 'integer' },
+  order_hardware: { type: 'boolean' }, order_fabric: { type: 'boolean' }, order_sewing: { type: 'boolean' },
+  role: { type: 'string', enum: ['klient', 'dostawca', 'oba'] }, kind: { type: 'string' },
+  stage: { type: 'string', enum: STAGES, description: 'Etap zlecenia; zmiana aktualizuje też status klienta jak w aplikacji' },
+  category: { type: 'string', enum: ['tkanina', 'mechanizm', 'gotowy', 'probnik', 'szyna'] },
+  contact_id: { type: 'string', description: 'UUID kontrahenta' },
+  visit_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
+  delivery_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
+  delivery_date2: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
+  followup_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
+  deadline: { type: 'string', description: 'RRRR-MM-DD; null czyści' },
+  sewing_sent_date: { type: 'string', description: 'RRRR-MM-DD; null czyści' },
+  paid_at: { type: 'string', description: 'RRRR-MM-DD; null czyści' },
+  planned_delivery: { type: 'string', description: 'RRRR-MM-DD; null czyści' },
+  actual_delivery: { type: 'string', description: 'RRRR-MM-DD; null czyści' },
+};
+function props(spec, extra = {}) {
+  const o = {};
+  for (const k of Object.keys(spec)) o[k] = FIELD_DOC[k] || { type: 'string' };
+  return { ...o, ...extra };
+}
+const WRITE_ANN = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+const WRITE_TOOLS = [
+  {
+    name: 'create_contact',
+    description: 'Dodaj kontrahenta (klienta lub dostawcę) do bazy kontrahentów. Wymagane: name.',
+    inputSchema: { type: 'object', properties: props(CONTACT_SPEC), required: ['name'] },
+    annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'update_contact',
+    description: 'Zmień dane kontrahenta (po UUID). Zmiana nazwy/adresu/telefonu/e-maila uaktualnia też powiązane wyceny (jak w aplikacji); faktury zostają nietknięte.',
+    inputSchema: { type: 'object', properties: props(CONTACT_SPEC, { id: { type: 'string' } }), required: ['id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: true },
+  },
+  {
+    name: 'create_client',
+    description: 'Załóż nowego klienta (pustą wycenę z jednym pomieszczeniem). Numer wyceny nadaje baza. Wymagane: name. Nie zakłada zlecenia w CRM — do tego służy create_deal.',
+    inputSchema: { type: 'object', properties: props(CLIENT_SPEC), required: ['name'] },
+    annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'update_client',
+    description: 'Zmień dane kontaktowe, status lub etykietę wyceny klienta (po id). Nie zmienia treści wyceny (pomieszczeń i produktów). expected_updated_at (opcjonalnie) chroni przed nadpisaniem nowszych zmian.',
+    inputSchema: { type: 'object', properties: props(CLIENT_SPEC, { id: { type: 'integer' }, expected_updated_at: { type: 'string', description: 'updated_at klienta z odczytu; przy rozbieżności zapis zostanie odrzucony' } }), required: ['id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: true },
+  },
+  {
+    name: 'create_deal',
+    description: 'Załóż zlecenie w CRM dla istniejącego klienta (etap „pomiar”). Klient może mieć tylko jedno zlecenie.',
+    inputSchema: { type: 'object', properties: { client_id: { type: 'integer' } }, required: ['client_id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'update_deal',
+    description: 'Zmień zlecenie w CRM (po UUID): etap, notatki, terminy, kroki zamówienia (osprzęt/tkanina/szycie), dane szwalni. Zmiana etapu działa jak przeciągnięcie na tablicy: ustawia znaczniki czasu i status klienta; zaznaczenie wszystkich 3 kroków zamówienia w etapie „zamowienie” przenosi do „realizacja”.',
+    inputSchema: { type: 'object', properties: props(DEAL_SPEC, { id: { type: 'string' } }), required: ['id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: true },
+  },
+  {
+    name: 'create_warehouse_item',
+    description: 'Dodaj pozycję do magazynu. Wymagane: name i category (tkanina | mechanizm | gotowy | probnik | szyna).',
+    inputSchema: { type: 'object', properties: props(WAREHOUSE_SPEC), required: ['name', 'category'] },
+    annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'update_warehouse_item',
+    description: 'Zmień pozycję magazynową (po UUID): ilość (ustawia nową wartość, nie różnicę), lokalizację, kolor, dostawcę, notatki.',
+    inputSchema: { type: 'object', properties: props(WAREHOUSE_SPEC, { id: { type: 'string' } }), required: ['id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: true },
+  },
+];
+
+// Koszty zleceń są poufne (marże) — narzędzia zapisu istnieją tylko przy włączonych cenach zakupu.
+const COST_TOOLS = [
+  {
+    name: 'add_deal_cost',
+    description: 'Dodaj koszt do zlecenia (jedno realne wydanie: zamówienie u dostawcy albo wypłata dla montażysty). Wymagane: deal_id, kind, amount (PLN).',
+    inputSchema: { type: 'object', properties: props(COST_SPEC, { deal_id: { type: 'string', description: 'UUID zlecenia' } }), required: ['deal_id', 'kind', 'amount'] },
+    annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'update_deal_cost',
+    description: 'Zmień koszt zlecenia (po UUID): kwotę, dostawcę, daty zapłaty i dostawy, notatkę.',
+    inputSchema: { type: 'object', properties: props(COST_SPEC, { id: { type: 'string' } }), required: ['id'] },
+    annotations: { ...WRITE_ANN, idempotentHint: true },
+  },
+];
+
+const ACTIVE_WRITE_TOOLS = READ_ONLY ? [] : [...WRITE_TOOLS, ...(EXPOSE_PURCHASE ? COST_TOOLS : [])];
+const WRITE_NAMES = new Set([...WRITE_TOOLS, ...COST_TOOLS].map((t) => t.name));
+const READ_TOOLS = TOOLS.map((t) => ({ ...t, annotations: { readOnlyHint: true, openWorldHint: false } }));
+
+const CONTACT_SYNC = { name: 'name', street: 'addr', postal: 'postal', city: 'city', phone: 'phone', email: 'email' };
+const STAGE_CLIENT_STATUS = { posprzedazowa: 'zrealizowane', zakonczone: 'zrealizowane', odrzucone: 'odrzucone' };
+
+function one(rows, what) {
+  if (!Array.isArray(rows) || !rows.length) throw new Error(`Nie znaleziono: ${what}`);
+  return rows[0];
+}
+
+async function callWriteTool(name, a, token) {
+  a = a || {};
+  const now = new Date().toISOString();
+
+  if (name === 'create_contact') {
+    const p = buildPatch(a, CONTACT_SPEC);
+    if (!p.name) throw new Error('Pole name jest wymagane');
+    return one(await sbWrite(token, 'POST', 'contacts', p), 'kontrahent');
+  }
+  if (name === 'update_contact') {
+    const id = V.uuid(a.id, 'id');
+    const p = buildPatch(a, CONTACT_SPEC);
+    requireFields(p, CONTACT_SPEC, 'kontrahent');
+    const row = one(await sbWrite(token, 'PATCH', `contacts?id=eq.${id}`, { ...p, updated_at: now }), 'kontrahent');
+    // Jak w aplikacji: dane teleadresowe przechodzą do powiązanych wycen (nie do faktur).
+    const sync = {};
+    for (const k of Object.keys(CONTACT_SYNC)) if (p[k] !== undefined) sync[CONTACT_SYNC[k]] = p[k];
+    let synced = 0;
+    if (Object.keys(sync).length) synced = (await sbWrite(token, 'PATCH', `clients?contact_id=eq.${id}&deleted_at=is.null`, sync)).length;
+    return { contact: row, quotes_updated: synced };
+  }
+  if (name === 'create_client') {
+    const p = buildPatch(a, CLIENT_SPEC);
+    if (!p.name) throw new Error('Pole name jest wymagane');
+    // Jak w aplikacji; id pokoju unikalne (zob. incydent kolizji id w sbApi.addClient).
+    p.rooms = [{ id: Date.now(), name: 'Salon', windows: [] }];
+    return one(await sbWrite(token, 'POST', 'clients', p), 'klient');
+  }
+  if (name === 'update_client') {
+    const id = V.id(a.id, 'id');
+    const p = buildPatch(a, CLIENT_SPEC);
+    requireFields(p, CLIENT_SPEC, 'klient');
+    let path = `clients?id=eq.${id}&deleted_at=is.null`;
+    if (a.expected_updated_at) path += `&updated_at=eq.${encodeURIComponent(String(a.expected_updated_at))}`;
+    const rows = await sbWrite(token, 'PATCH', path, { ...p, updated_at: now });
+    if (!rows.length) throw new Error(a.expected_updated_at ? 'Konflikt zapisu albo nie znaleziono klienta — odczytaj klienta ponownie' : 'Nie znaleziono klienta');
+    const { rooms: _omit, ...client } = rows[0];
+    return client;
+  }
+  if (name === 'create_deal') {
+    const clientId = V.id(a.client_id, 'client_id');
+    const [clients, existing] = await Promise.all([
+      sb(token, `clients?select=id&id=eq.${clientId}&deleted_at=is.null`),
+      sb(token, `deals?select=id&client_id=eq.${clientId}&limit=1`),
+    ]);
+    if (!clients.length) throw new Error('Nie znaleziono klienta');
+    if (existing.length) throw new Error(`Klient ma już zlecenie (${existing[0].id})`);
+    return one(await sbWrite(token, 'POST', 'deals', { client_id: clientId, stage: 'pomiar', notes: '' }), 'zlecenie');
+  }
+  if (name === 'update_deal') {
+    const id = V.uuid(a.id, 'id');
+    const p = buildPatch(a, DEAL_SPEC);
+    requireFields(p, DEAL_SPEC, 'zlecenie');
+    const deal = one(await sb(token, `deals?select=*&id=eq.${id}`), 'zlecenie');
+    const merged = { ...deal, ...p };
+    // Wszystkie 3 kroki zamówienia w etapie „zamowienie” → automatycznie „realizacja” (jak toggleOrder).
+    if (['order_hardware', 'order_fabric', 'order_sewing'].some((k) => p[k] !== undefined)
+        && p.stage === undefined && deal.stage === 'zamowienie'
+        && merged.order_hardware && merged.order_fabric && merged.order_sewing) p.stage = 'realizacja';
+    const patch = { ...p, updated_at: now };
+    if (p.stage !== undefined && p.stage !== deal.stage) {
+      // Znaczniki etapów — odwzorowanie ScreenCRM.moveStage.
+      if (deal.stage === 'zaliczka' && p.stage === 'zamowienie' && p.deadline === undefined) {
+        const d = new Date(); d.setDate(d.getDate() + 28); patch.deadline = d.toISOString().slice(0, 10);
+      }
+      if (p.stage === 'realizacja') patch.realizacja_since = now;
+      else if (deal.stage === 'realizacja') patch.realizacja_since = null;
+      if (p.stage === 'zakonczone' || p.stage === 'odrzucone') patch.closed_at = now;
+      else if (deal.stage === 'zakonczone' || deal.stage === 'odrzucone') patch.closed_at = null;
+    }
+    const row = one(await sbWrite(token, 'PATCH', `deals?id=eq.${id}`, patch), 'zlecenie');
+    if (patch.stage !== undefined && patch.stage !== deal.stage && deal.client_id != null) {
+      await sbWrite(token, 'PATCH', `clients?id=eq.${deal.client_id}`, { status: STAGE_CLIENT_STATUS[patch.stage] || 'nowe' });
+    }
+    return row;
+  }
+  if (name === 'create_warehouse_item') {
+    const p = buildPatch(a, WAREHOUSE_SPEC);
+    if (!p.name) throw new Error('Pole name jest wymagane');
+    if (!p.category) throw new Error('Pole category jest wymagane');
+    return one(await sbWrite(token, 'POST', 'warehouse_items', p), 'pozycja magazynu');
+  }
+  if (name === 'update_warehouse_item') {
+    const id = V.uuid(a.id, 'id');
+    const p = buildPatch(a, WAREHOUSE_SPEC);
+    requireFields(p, WAREHOUSE_SPEC, 'magazyn');
+    return one(await sbWrite(token, 'PATCH', `warehouse_items?id=eq.${id}`, { ...p, updated_at: now }), 'pozycja magazynu');
+  }
+  if (name === 'add_deal_cost') {
+    const dealId = V.uuid(a.deal_id, 'deal_id');
+    const p = buildPatch(a, COST_SPEC);
+    if (!p.kind) throw new Error('Pole kind jest wymagane');
+    if (p.amount === undefined) throw new Error('Pole amount jest wymagane');
+    one(await sb(token, `deals?select=id&id=eq.${dealId}`), 'zlecenie');
+    return one(await sbWrite(token, 'POST', 'deal_costs', { ...p, deal_id: dealId }), 'koszt');
+  }
+  if (name === 'update_deal_cost') {
+    const id = V.uuid(a.id, 'id');
+    const p = buildPatch(a, COST_SPEC);
+    requireFields(p, COST_SPEC, 'koszt');
+    return one(await sbWrite(token, 'PATCH', `deal_costs?id=eq.${id}`, { ...p, updated_at: now }), 'koszt');
+  }
+  throw new Error('Nieznane narzędzie');
+}
+
 // ── JSON-RPC ───────────────────────────────────────────────────────────────
-async function handleRpc(msg, token) {
+async function handleRpc(msg, token, userId) {
   const { id, method, params } = msg || {};
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
   const err = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
@@ -324,15 +635,27 @@ async function handleRpc(msg, token) {
     return ok({
       protocolVersion: PROTOCOL,
       capabilities: { tools: {} },
-      serverInfo: { name: 'my-decolab', version: '1.1.0' },
-      instructions: 'Dostęp tylko do odczytu: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika.',
+      serverInfo: { name: 'my-decolab', version: '1.2.0' },
+      instructions: READ_ONLY
+        ? 'Dostęp tylko do odczytu: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika.'
+        : 'Odczyt: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika. '
+          + 'Zapis: dodawanie i edycja kontrahentów, klientów, zleceń CRM (etap, terminy, notatki), magazynu' + (EXPOSE_PURCHASE ? ' i kosztów zleceń' : '') + '. '
+          + 'Brak usuwania, brak zmian w treści wyceny i w fakturach (te kroki wykonuje się w aplikacji). Przed zapisem potwierdź zmianę z użytkownikiem.',
     });
   }
   if (method === 'ping') return ok({});
-  if (method === 'tools/list') return ok({ tools: TOOLS });
+  if (method === 'tools/list') return ok({ tools: [...READ_TOOLS, ...ACTIVE_WRITE_TOOLS] });
   if (method === 'tools/call') {
     try {
-      const data = await callTool(params?.name, params?.arguments, token);
+      const tn = params?.name;
+      let data;
+      if (WRITE_NAMES.has(tn)) {
+        if (!ACTIVE_WRITE_TOOLS.some((t) => t.name === tn)) throw new Error('Narzędzie zapisu jest wyłączone w konfiguracji serwera');
+        if (rateLimited(`w:${userId}`, MAX_WRITES)) throw new Error('Za dużo zapisów — spróbuj za minutę');
+        data = await callWriteTool(tn, params?.arguments, token);
+      } else {
+        data = await callTool(tn, params?.arguments, token);
+      }
       return ok({ content: [{ type: 'text', text: JSON.stringify(data) }] });
     } catch (e) {
       return ok({ isError: true, content: [{ type: 'text', text: String(e.message || 'Błąd') }] });
@@ -379,9 +702,9 @@ export default async function handler(req) {
   }
 
   if (Array.isArray(body)) {
-    const out = (await Promise.all(body.slice(0, 20).map((b) => handleRpc(b, token)))).filter(Boolean);
+    const out = (await Promise.all(body.slice(0, 20).map((b) => handleRpc(b, token, user.id)))).filter(Boolean);
     return out.length ? json(out) : new Response(null, { status: 202, headers: cors() });
   }
-  const res = await handleRpc(body, token);
+  const res = await handleRpc(body, token, user.id);
   return res ? json(res) : new Response(null, { status: 202, headers: cors() });
 }
