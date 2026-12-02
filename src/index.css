@@ -310,3 +310,11 @@
          blokujemy scroll dokumentu (stopka z wersja chowa sie pod krawedzia okna). */
       html:has(.pd-mail-h){overflow:hidden;}
     }
+
+/* Magazyn: wiersz pozycji na wąskim ekranie — nazwa i ilość w jednej kolumnie, akcje w drugim wierszu */
+@media (max-width: 700px) {
+  .wh-row { grid-template-columns: 28px minmax(0,1fr) auto !important; row-gap: 8px; }
+  .wh-row > :nth-child(3) { grid-column: 3; grid-row: 1; }
+  .wh-row > :nth-child(4) { grid-column: 2; grid-row: 2; justify-content: flex-start !important; }
+  .wh-row > :nth-child(5) { grid-column: 3; grid-row: 2; }
+}

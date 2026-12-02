@@ -32,6 +32,30 @@ function stockBadge(item) {
 var inp = { fontSize: 13, border: "1.5px solid var(--bd2)", borderRadius: 9, background: "var(--bg)", color: "var(--t1)", padding: "9px 12px", width: "100%", boxSizing: "border-box", outline: "none" };
 var btn = function(extra) { return Object.assign({ border: "none", borderRadius: 10, cursor: "pointer", fontWeight: 700, fontSize: 13 }, extra); };
 
+// ── Wspólne klocki układu (spójne z resztą aplikacji: kafelki neumorficzne) ──
+function Pill(p) {
+  var tones = { violet: "var(--violet-dark)", warn: "#b45309", ok: "#15803d", bad: "#b91c1c" };
+  var col = tones[p.tone || "violet"];
+  return ce("button", { type: "button", "aria-pressed": !!p.active, onClick: p.onClick, title: p.title,
+    style: { padding: p.small ? "6px 12px" : "9px 16px", borderRadius: 11, border: "none", background: "var(--bg)",
+      boxShadow: p.active ? "var(--nm-in)" : "var(--nm-out-sm)", color: p.active ? col : "var(--t1)",
+      fontSize: p.small ? 12.5 : 14, fontWeight: p.active ? 700 : 500, cursor: "pointer", whiteSpace: "nowrap",
+      display: "inline-flex", alignItems: "center", gap: 7, transition: "box-shadow .15s,color .15s" } },
+    p.icon ? ce("span", { style: { fontSize: p.small ? 13 : 16, lineHeight: 1 } }, p.icon) : null,
+    p.label,
+    p.count != null ? ce("span", { style: { background: "var(--bd3)", color: "var(--t2)", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 } }, p.count) : null
+  );
+}
+function Panel(p) {
+  return ce("div", { style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderRadius: 14, padding: "14px 16px", marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 } },
+    React.Children.toArray(p.children));
+}
+function FilterRow(p) {
+  return ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "6px 14px" } },
+    ce("div", { style: { flex: "0 0 96px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--t2)", paddingTop: 8 } }, p.label),
+    ce("div", { style: { flex: "1 1 260px", display: "flex", flexWrap: "wrap", gap: 8, minWidth: 0 } }, React.Children.toArray(p.children)));
+}
+
 // ── Parsowanie liczb z przecinkiem jako separatorem dziesiętnym (PL) ────────
 function pnum(v) { return parseFloat(String(v || "").replace(",", ".")) || 0; }
 
@@ -100,7 +124,7 @@ function ModalItem(p) {
         ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } },
           CATEGORIES.map(function(c) {
             var active = cat === c.id;
-            return ce("button", { key: c.id, onClick: function() { setCat(c.id); }, style: { padding: "6px 12px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 12, fontWeight: active ? 700 : 400, cursor: "pointer" } },
+            return ce("button", { key: c.id, onClick: function() { setCat(c.id); }, style: { padding: "6px 12px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "var(--violet-l)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 12, fontWeight: active ? 700 : 400, cursor: "pointer" } },
               c.icon + " " + c.label);
           })
         )
@@ -168,25 +192,27 @@ function ModalItem(p) {
 function ItemCard(p) {
   var item = p.item;
   var badge = stockBadge(item);
-  var cat = CATEGORIES.find(function(c) { return c.id === item.category; }) || { icon: "\uD83D\uDCE6" };
-  var subline = [item.color, item.supplier, item.location].filter(Boolean).join(" \u00B7 ");
-  return ce("div", { style: { display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: "var(--bg2)", border: "1.5px solid var(--bd2)", borderRadius: 10 }, title: item.notes || undefined },
-    ce("span", { style: { fontSize: 18, flexShrink: 0 } }, cat.icon),
-    ce("div", { style: { flex: "1 1 200px", minWidth: 0 } },
-      ce("div", { style: { fontSize: 13, fontWeight: 700, color: "var(--t1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.name),
-      subline && ce("div", { style: { fontSize: 11, color: "var(--t3)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, subline)
+  var cat = CATEGORIES.find(function(c) { return c.id === item.category; }) || { icon: "📦" };
+  var subline = [item.color, item.supplier, item.location].filter(Boolean).join(" · ");
+  var sq = { border: "none", background: "var(--bg)", boxShadow: "var(--nm-out-sm)", borderRadius: 9, width: 30, height: 30, cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--t1)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
+  return ce("div", { className: "wh-row", style: { display: "grid", gridTemplateColumns: "28px minmax(0,1fr) 64px 92px auto", alignItems: "center", columnGap: 14, padding: "10px 16px", background: "var(--bg2)", border: "1px solid var(--bd3)", borderLeft: "4px solid " + badge.color, borderRadius: 12 }, title: item.notes || undefined },
+    ce("span", { style: { fontSize: 20, textAlign: "center" } }, cat.icon),
+    ce("div", { style: { minWidth: 0 } },
+      ce("div", { style: { fontSize: 14, fontWeight: 700, color: "var(--t1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.name),
+      subline && ce("div", { style: { fontSize: 12, color: "var(--t2)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, subline)
     ),
-    ce("div", { style: { background: badge.bg, color: badge.color, borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 700, flexShrink: 0 } }, badge.label),
-    ce("div", { style: { display: "flex", alignItems: "baseline", gap: 4, minWidth: 64, justifyContent: "flex-end", flexShrink: 0 } },
-      ce("span", { style: { fontSize: 18, fontWeight: 800, color: badge.color } }, item.quantity),
-      ce("span", { style: { fontSize: 11, color: "var(--t3)" } }, item.unit || "szt")
+    ce("div", { style: { justifySelf: "center", background: badge.bg, color: badge.color, borderRadius: 20, padding: "3px 12px", fontSize: 11.5, fontWeight: 700 } }, badge.label),
+    ce("div", { style: { display: "flex", alignItems: "baseline", gap: 4, justifyContent: "flex-end" } },
+      ce("span", { style: { fontSize: 19, fontWeight: 800, color: badge.color } }, item.quantity),
+      ce("span", { style: { fontSize: 12, color: "var(--t2)" } }, item.unit || "szt")
     ),
-    ce("div", { style: { display: "flex", gap: 5, flexShrink: 0 } },
-      ce("button", { onClick: function() { p.onAdjust(item, -1); }, style: { border: "1.5px solid var(--bd2)", background: "var(--bg)", color: "var(--t2)", borderRadius: 7, width: 26, height: 26, cursor: "pointer", fontSize: 14, fontWeight: 700 } }, "\u2212"),
-      ce("button", { onClick: function() { p.onAdjust(item, +1); }, style: { border: "1.5px solid var(--bd2)", background: "var(--bg)", color: "var(--t2)", borderRadius: 7, width: 26, height: 26, cursor: "pointer", fontSize: 14, fontWeight: 700 } }, "+"),
-      ce("button", { onClick: function() { p.onDuplicate(item); }, title: "Kopiuj pozycj\u0119", style: { border: "1.5px solid var(--bd2)", background: "var(--bg)", color: "var(--t3)", borderRadius: 7, width: 26, height: 26, cursor: "pointer", fontSize: 13 } }, "⧉"),
-      ce("button", { onClick: function() { p.onEdit(item); }, style: { border: "1.5px solid var(--bd2)", background: "var(--bg)", color: "var(--t3)", borderRadius: 7, width: 26, height: 26, cursor: "pointer", fontSize: 13 } }, "\u270F\uFE0F"),
-      ce("button", { onClick: function() { p.onDelete(item); }, style: { border: "1.5px solid rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.06)", color: "#dc2626", borderRadius: 7, width: 26, height: 26, cursor: "pointer", fontSize: 12 } }, "\uD83D\uDDD1")
+    ce("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
+      ce("button", { onClick: function() { p.onAdjust(item, -1); }, title: "Odejmij 1", "aria-label": "Odejmij 1", style: sq }, "−"),
+      ce("button", { onClick: function() { p.onAdjust(item, +1); }, title: "Dodaj 1", "aria-label": "Dodaj 1", style: sq }, "+"),
+      ce("span", { "aria-hidden": "true", style: { width: 1, height: 20, background: "var(--bd2)", margin: "0 4px" } }),
+      ce("button", { onClick: function() { p.onDuplicate(item); }, title: "Kopiuj pozycję", "aria-label": "Kopiuj pozycję", style: Object.assign({}, sq, { fontWeight: 500 }) }, "⧉"),
+      ce("button", { onClick: function() { p.onEdit(item); }, title: "Edytuj", "aria-label": "Edytuj", style: Object.assign({}, sq, { fontWeight: 500 }) }, "✏️"),
+      ce("button", { onClick: function() { p.onDelete(item); }, title: "Usuń", "aria-label": "Usuń", style: Object.assign({}, sq, { fontWeight: 500, color: "#dc2626" }) }, "🗑")
     )
   );
 }
@@ -237,7 +263,7 @@ function ModalScrap(p) {
           RAIL_TYPES.map(function(t) {
             var active = railType === t;
             return ce("button", { key: t, onClick: function() { setRailType(t); },
-              style: { flex: 1, padding: "6px 8px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 12, fontWeight: active ? 700 : 400, cursor: "pointer" } }, t);
+              style: { flex: 1, padding: "6px 8px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "var(--violet-l)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 12, fontWeight: active ? 700 : 400, cursor: "pointer" } }, t);
           })
         )
       ),
@@ -263,7 +289,7 @@ function ModalScrap(p) {
                 if (isInna) { setCustomColor(true); setColor(""); }
                 else { setCustomColor(false); setColor(c); }
               },
-              style: { padding: "7px 14px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 13, fontWeight: active ? 700 : 400, cursor: "pointer" } }, c);
+              style: { padding: "7px 14px", borderRadius: 8, border: active ? "1.5px solid var(--violet)" : "1.5px solid var(--bd2)", background: active ? "var(--violet-l)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t2)", fontSize: 13, fontWeight: active ? 700 : 400, cursor: "pointer" } }, c);
           })
         ),
         customColor && ce("input", { value: color, onChange: function(e) { setColor(e.target.value); }, placeholder: "Wpisz kolor...",
@@ -611,23 +637,17 @@ function TabWarehouse(p) {
         ce("span", { style: { fontSize: 16 } }, "+"), "Dodaj pozycj\u0119")
     ),
 
-    ce("div", { style: { display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" } },
-      ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "\uD83D\uDD0D Szukaj...",
-        style: Object.assign({}, inp, { flex: 1, minWidth: 180 }) }),
-      lowCount > 0 && ce("button", { onClick: function() { setShowLow(!showLow); },
-        style: { padding: "9px 14px", borderRadius: 10, border: "1.5px solid " + (showLow ? "#d97706" : "var(--bd2)"), background: showLow ? "rgba(217,119,6,0.10)" : "var(--bg2)", color: showLow ? "#d97706" : "var(--t3)", fontSize: 12, fontWeight: 700, cursor: "pointer" } },
-        "\u26A0\uFE0F Niski stan (" + lowCount + ")")
-    ),
-
-    ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 18 } },
+    ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } },
       allCats.map(function(c) {
         var count = c.id === "all" ? items.length : items.filter(function(x) { return x.category === c.id; }).length;
-        var active = activeCat === c.id;
-        return ce("button", { key: c.id, onClick: function() { setActiveCat(c.id); },
-          style: { padding: "14px 20px", borderRadius: 14, border: "1.5px solid " + (active ? "var(--violet)" : "var(--bd2)"), background: active ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t3)", fontSize: 15, fontWeight: active ? 700 : 500, cursor: "pointer", display: "flex", gap: 9, alignItems: "center" } },
-          ce("span", { style: { fontSize: 20 } }, c.icon), ce("span", null, c.label),
-          ce("span", { style: { background: active ? "rgba(124,58,237,0.15)" : "var(--bd2)", borderRadius: 20, padding: "2px 9px", fontSize: 12, fontWeight: 700 } }, count));
+        return ce(Pill, { key: c.id, icon: c.icon, label: c.label, count: count, active: activeCat === c.id, onClick: function() { setActiveCat(c.id); } });
       })
+    ),
+
+    ce("div", { style: { display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap", alignItems: "center" } },
+      ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "🔍 Szukaj po nazwie, kolorze, dostawcy...",
+        style: Object.assign({}, inp, { flex: 1, minWidth: 200, fontSize: 14, padding: "11px 14px" }) }),
+      lowCount > 0 && ce(Pill, { small: true, tone: "warn", icon: "⚠️", label: "Niski stan", count: lowCount, active: showLow, onClick: function() { setShowLow(!showLow); } })
     ),
 
     err && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: 12, fontSize: 13, color: "#b91c1c", marginBottom: 14 } }, err),
@@ -1237,81 +1257,70 @@ function TabCatalog(p) {
       ce("div", { style: { fontSize: 13, color: "var(--t3)", marginBottom: 14 } }, "Wgraj cennik dostawcy (CSV lub XLSX) \u2014 kolumny dopasujemy automatycznie, a przed zapisem zobaczysz podgl\u0105d."),
       ce("button", { onClick: function() { setShowImport(true); }, style: btn({ padding: "10px 22px", background: "var(--violet)", color: "#fff" }) }, "\uD83D\uDCE5 Zaimportuj pierwszy cennik")),
 
-    ce("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 10, marginBottom: 18 } },
-      catTabs.map(function(c) {
+    (function() {
+      var MAIN = ["all", "tkaniny", "tapety", "inne"];
+      function catPill(c, small) {
         var count = c.id === "all" ? totalItems : (groups.find(function(gr) { return gr.id === c.id; }) || { items: [] }).items.length;
-        var active = activeCat === c.id;
-        return ce("button", { key: c.id, onClick: function() { setActiveCat(c.id); setActiveMeta(null); setActiveTag(null); },
-          style: { padding: "14px 16px", borderRadius: 14, border: "1.5px solid " + (active ? "var(--violet)" : "var(--bd2)"), background: active ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: active ? "var(--violet)" : "var(--t3)", fontSize: 14, fontWeight: active ? 700 : 500, cursor: "pointer", display: "flex", gap: 9, alignItems: "center", width: "100%", boxSizing: "border-box" } },
-          ce("span", { style: { fontSize: 20, flexShrink: 0 } }, c.icon),
-          ce("span", { style: { flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.label),
-          ce("span", { style: { background: active ? "rgba(124,58,237,0.15)" : "var(--bd2)", borderRadius: 20, padding: "2px 9px", fontSize: 12, fontWeight: 700, flexShrink: 0 } }, count));
-      })
-    ),
+        return ce(Pill, { key: c.id, small: small, icon: c.icon, label: c.label, count: count, active: activeCat === c.id,
+          onClick: function() { setActiveCat(c.id); setActiveMeta(null); setActiveTag(null); } });
+      }
+      var main = catTabs.filter(function(c) { return MAIN.indexOf(c.id) >= 0; });
+      var rest = catTabs.filter(function(c) { return MAIN.indexOf(c.id) < 0; });
+      return ce("div", { style: { marginBottom: 14, display: "flex", flexDirection: "column", gap: 12 } },
+        ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 } }, main.map(function(c) { return catPill(c, false); })),
+        rest.length > 0 && ce(FilterRow, { label: "Nap\u0119dy i akcesoria" }, rest.map(function(c) { return catPill(c, true); }))
+      );
+    })(),
 
-    producers.length > 1 && ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 } },
-      ce("button", { onClick: function() { setActiveMeta(null); },
-        style: { padding: "8px 14px", borderRadius: 20, border: "1.5px solid " + (!activeMeta ? "var(--violet)" : "var(--bd2)"), background: !activeMeta ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: !activeMeta ? "var(--violet)" : "var(--t3)", fontSize: 12.5, fontWeight: !activeMeta ? 700 : 500, cursor: "pointer" } },
-        "Wszyscy producenci"),
-      producers.map(function(prod) {
-        var act = activeMeta === prod;
-        return ce("button", { key: prod, onClick: function() { setActiveMeta(prod); },
-          style: { padding: "8px 14px", borderRadius: 20, border: "1.5px solid " + (act ? "var(--violet)" : "var(--bd2)"), background: act ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: act ? "var(--violet)" : "var(--t3)", fontSize: 12.5, fontWeight: act ? 700 : 500, cursor: "pointer" } },
-          prod);
-      })
-    ),
+    ce(Panel, null,
+      ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "🔍 Szukaj produktu, producenta...",
+        style: Object.assign({}, inp, { fontSize: 14, padding: "11px 14px" }) }),
 
-    collections.length > 1 && ce("div", { style: { marginBottom: 16 } },
-      ce("select", { value: collFilter || "", onChange: function(e) { setActiveColl(e.target.value || null); },
-        style: { padding: "9px 14px", borderRadius: 20, border: "1.5px solid " + (collFilter ? "var(--violet)" : "var(--bd2)"), background: collFilter ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: collFilter ? "var(--violet)" : "var(--t3)", fontSize: 12.5, fontWeight: collFilter ? 700 : 500, maxWidth: "100%" } },
-        ce("option", { value: "" }, "Wszystkie kolekcje (" + collections.length + ")"),
-        collections.map(function(c) { return ce("option", { key: c, value: c }, c); }))),
+      producers.length > 1 && ce(FilterRow, { label: "Producent" },
+        ce(Pill, { small: true, label: "Wszyscy", active: !activeMeta, onClick: function() { setActiveMeta(null); } }),
+        producers.map(function(prod) {
+          return ce(Pill, { key: prod, small: true, label: prod, active: activeMeta === prod, onClick: function() { setActiveMeta(prod); } });
+        })
+      ),
 
-    fabricTagCounts.length > 0 && ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 } },
-      ce("button", { onClick: function() { setActiveTag(null); },
-        style: { padding: "8px 14px", borderRadius: 20, border: "1.5px solid " + (!activeTag ? "var(--violet)" : "var(--bd2)"), background: !activeTag ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: !activeTag ? "var(--violet)" : "var(--t3)", fontSize: 12.5, fontWeight: !activeTag ? 700 : 500, cursor: "pointer" } },
-        "Wszystkie kategorie"),
-      fabricTagCounts.map(function(x) {
-        var act = activeTag === x.tag;
-        var icon = x.tag === "Trudnopalne" ? "\uD83D\uDD25 "
-          : x.tag === "D\u017Awi\u0119koszczelne" ? "\uD83D\uDD07 "
-          : x.tag === "Termiczne" ? "\uD83C\uDF21\uFE0F "
-          : x.tag === "Wz\u00f3r" ? "\uD83C\uDFA8 "
-          : x.tag === "B\u0142ysk" ? "\u2728 "
-          : x.tag === "Blackout" ? "\uD83C\uDF11 "
-          : x.tag === "Dimout" ? "\uD83C\uDF13 "
-          : x.tag === HIGH_FABRIC_TAG ? "\u2195\uFE0F "
-          : "\uD83C\uDF3F ";
-        return ce("button", { key: x.tag, onClick: function() { setActiveTag(x.tag); },
-          style: { padding: "8px 14px", borderRadius: 20, border: "1.5px solid " + (act ? "var(--violet)" : "var(--bd2)"), background: act ? "rgba(124,58,237,0.10)" : "var(--bg2)", color: act ? "var(--violet)" : "var(--t3)", fontSize: 12.5, fontWeight: act ? 700 : 500, cursor: "pointer" } },
-          icon + x.tag + " (" + x.count + ")");
-      })
-    ),
+      collections.length > 1 && ce(FilterRow, { label: "Kolekcja" },
+        ce("select", { value: collFilter || "", onChange: function(e) { setActiveColl(e.target.value || null); },
+          style: Object.assign({}, inp, { width: "auto", minWidth: 220, maxWidth: "100%", cursor: "pointer", fontWeight: collFilter ? 700 : 500 }) },
+          ce("option", { value: "" }, "Wszystkie kolekcje (" + collections.length + ")"),
+          collections.map(function(c) { return ce("option", { key: c, value: c }, c); }))
+      ),
 
-    ce("div", { style: { display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" } },
-      ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "\uD83D\uDD0D Szukaj produktu, producenta...",
-        style: Object.assign({}, inp, { flex: 1, minWidth: 180 }) }),
-      noHeightCount > 0 && ce("button", { onClick: function() { setOnlyNoH(!onlyNoH); },
-        style: { padding: "9px 14px", borderRadius: 10, border: "1.5px solid " + (onlyNoH ? "#d97706" : "var(--bd2)"), background: onlyNoH ? "rgba(217,119,6,0.10)" : "var(--bg2)", color: onlyNoH ? "#d97706" : "var(--t3)", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
-        "\u26A0\uFE0F Bez wysoko\u015bci (" + noHeightCount + ")"),
-      fabG && (activeCat === "all" || activeCat === "tkaniny") && [
-        { k: "yes", l: "\u2705 Mamy pr\u00f3bnik (" + sampleCount + ")" },
-        { k: "no",  l: "\u2B1C Bez pr\u00f3bnika (" + noSampleCount + ")" }
-      ].map(function(x) {
-        var act = sampleFilter === x.k;
-        return ce("button", { key: "smp-" + x.k, onClick: function() { setSampleFilter(act ? null : x.k); },
-          style: { padding: "9px 14px", borderRadius: 10, border: "1.5px solid " + (act ? "#16a34a" : "var(--bd2)"), background: act ? "rgba(22,163,74,0.10)" : "var(--bg2)", color: act ? "#16a34a" : "var(--t3)", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
-          x.l);
-      }),
-      hiddenFabrics.length > 0 && (activeCat === "all" || activeCat === "tkaniny") && ce("button", { key: "hidden", onClick: function() { setShowHidden(!showHidden); },
-        style: { padding: "9px 14px", borderRadius: 10, border: "1.5px solid " + (showHidden ? "#dc2626" : "var(--bd2)"), background: showHidden ? "rgba(220,38,38,0.08)" : "var(--bg2)", color: showHidden ? "#dc2626" : "var(--t3)", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
-        "\uD83D\uDDD1 Usuni\u0119te (" + hiddenFabrics.length + ")"),
-      missingCounts.map(function(x) {
-        var act = missingFilter === x.k;
-        return ce("button", { key: x.k, onClick: function() { setMissingFilter(act ? null : x.k); },
-          style: { padding: "9px 14px", borderRadius: 10, border: "1.5px solid " + (act ? "#d97706" : "var(--bd2)"), background: act ? "rgba(217,119,6,0.10)" : "var(--bg2)", color: act ? "#d97706" : "var(--t3)", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
-          "\u26A0\uFE0F " + x.l + " (" + x.count + ")");
-      })
+      fabricTagCounts.length > 0 && ce(FilterRow, { label: "Kategoria" },
+        ce(Pill, { small: true, label: "Wszystkie", active: !activeTag, onClick: function() { setActiveTag(null); } }),
+        fabricTagCounts.map(function(x) {
+          var icon = x.tag === "Trudnopalne" ? "🔥"
+            : x.tag === "Dźwiękoszczelne" ? "🔇"
+            : x.tag === "Termiczne" ? "🌡️"
+            : x.tag === "Wzór" ? "🎨"
+            : x.tag === "Błysk" ? "✨"
+            : x.tag === "Blackout" ? "🌑"
+            : x.tag === "Dimout" ? "🌓"
+            : x.tag === HIGH_FABRIC_TAG ? "↕️"
+            : "🌿";
+          return ce(Pill, { key: x.tag, small: true, icon: icon, label: x.tag, count: x.count, active: activeTag === x.tag, onClick: function() { setActiveTag(x.tag); } });
+        })
+      ),
+
+      (noHeightCount > 0 || fabG || hiddenFabrics.length > 0 || missingCounts.length > 0) && ce(FilterRow, { label: "Status" },
+        noHeightCount > 0 && ce(Pill, { small: true, tone: "warn", icon: "⚠️", label: "Bez wysokości", count: noHeightCount, active: onlyNoH, onClick: function() { setOnlyNoH(!onlyNoH); } }),
+        fabG && (activeCat === "all" || activeCat === "tkaniny") && [
+          { k: "yes", l: "Mamy próbnik", n: sampleCount, icon: "✅", tone: "ok" },
+          { k: "no",  l: "Bez próbnika", n: noSampleCount, icon: "⬜", tone: "violet" }
+        ].map(function(x) {
+          return ce(Pill, { key: "smp-" + x.k, small: true, tone: x.tone, icon: x.icon, label: x.l, count: x.n, active: sampleFilter === x.k,
+            onClick: function() { setSampleFilter(sampleFilter === x.k ? null : x.k); } });
+        }),
+        missingCounts.map(function(x) {
+          return ce(Pill, { key: x.k, small: true, tone: "warn", icon: "⚠️", label: x.l, count: x.count, active: missingFilter === x.k,
+            onClick: function() { setMissingFilter(missingFilter === x.k ? null : x.k); } });
+        }),
+        hiddenFabrics.length > 0 && (activeCat === "all" || activeCat === "tkaniny") && ce(Pill, { key: "hidden", small: true, tone: "bad", icon: "🗑", label: "Usunięte", count: hiddenFabrics.length, active: showHidden, onClick: function() { setShowHidden(!showHidden); } })
+      )
     ),
 
     showHidden && hiddenFabrics.length > 0 && ce("div", { style: { border: "1.5px solid rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.04)", borderRadius: 12, padding: "12px 14px", marginBottom: 16 } },
@@ -1337,28 +1346,31 @@ function TabCatalog(p) {
 
     !loading && rendered.map(function(x) {
       var gr = x.group;
-      return ce("div", { key: gr.id, style: { marginBottom: 22 } },
-        ce("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 10, paddingBottom: 6, borderBottom: "1.5px solid var(--bd2)" } },
+      return ce("div", { key: gr.id, style: { marginBottom: 24 } },
+        ce("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 12, paddingBottom: 8, borderBottom: "1px solid var(--bd2)" } },
+          ce("span", { "aria-hidden": "true", style: { width: 4, height: 16, borderRadius: 2, background: "var(--violet)" } }),
           ce("span", { style: { fontSize: 16 } }, gr.icon),
-          ce("span", { style: { fontSize: 13, fontWeight: 700, color: "var(--t1)" } }, gr.label),
-          ce("span", { style: { background: "var(--bd2)", color: "var(--t3)", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 } }, x.items.length)
+          ce("span", { style: { fontSize: 14, fontWeight: 700, color: "var(--t1)" } }, gr.label),
+          ce("span", { style: { background: "var(--bd3)", color: "var(--t2)", borderRadius: 20, padding: "1px 9px", fontSize: 11, fontWeight: 700 } }, x.items.length)
         ),
-        ce("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8 } },
+        ce("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 } },
           x.items.map(function(it, idx) {
+            var accent = it.warn ? "#d97706" : it.hasSample ? "#16a34a" : "var(--bd2)";
+            var metaLine = [it.meta, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad].filter(Boolean).join(" · ");
             return ce("div", { key: it.rowId || it.baseKey || idx,
-              style: { background: "var(--bg2)", border: "1.5px solid " + (it.warn ? "#f0c98a" : it.hasSample ? "rgba(22,163,74,0.45)" : "var(--bd2)"), borderRadius: 10, padding: "10px 12px", display: "flex", flexDirection: "column", alignItems: "stretch", gap: 6, cursor: "pointer" },
+              style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderLeft: "4px solid " + accent, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, cursor: "pointer", minHeight: 118 },
               onClick: function() { setEditItem(it); } },
-              ce("div", { style: { minWidth: 0 } },
-                ce("div", { title: it.name, style: { fontSize: 13, fontWeight: 600, color: "var(--t1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+              ce("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 4 } },
+                ce("div", { title: it.name, style: { fontSize: 14, fontWeight: 700, color: "var(--t1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
                   it.name,
-                  !it.isBase && ce("span", { style: { marginLeft: 6, fontSize: 9, fontWeight: 700, color: "var(--violet)", background: "rgba(124,58,237,0.10)", borderRadius: 6, padding: "1px 5px" } }, "w\u0142asny"),
-                  it.overridden && ce("span", { style: { marginLeft: 6, fontSize: 9, fontWeight: 700, color: "#0369a1", background: "rgba(3,105,161,0.10)", borderRadius: 6, padding: "1px 5px" } }, "edyt.")
+                  !it.isBase && ce("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 700, color: "var(--violet-dark)", background: "var(--violet-l)", borderRadius: 6, padding: "1px 6px" } }, "własny"),
+                  it.overridden && ce("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#0369a1", background: "rgba(3,105,161,0.10)", borderRadius: 6, padding: "1px 6px" } }, "edyt.")
                 ),
-                ce("div", { style: { fontSize: 11, color: "var(--t3)", marginTop: 2 } }, [it.meta, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad].filter(Boolean).join(" \u00B7 ") || "\u2014"),
-                it.tags && it.tags.length > 0 && ce("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", marginTop: 4 } },
+                metaLine && ce("div", { style: { fontSize: 12, color: "var(--t2)", lineHeight: 1.35 } }, metaLine),
+                it.tags && it.tags.length > 0 && ce("div", { style: { display: "flex", gap: 5, flexWrap: "wrap" } },
                   it.tags.filter(function(tag) { return tag !== "Odpowiedniki"; }).map(function(tag) {
                     var tc = tag === "Trudnopalne" ? "#dc2626"
-                      : tag === "D\u017Awi\u0119koszczelne" ? "#0369a1"
+                      : tag === "Dźwiękoszczelne" ? "#0369a1"
                       : tag === "Termiczne" ? "#c2410c"
                       : tag === "Blackout" ? "#334155"
                       : tag === "Dimout" ? "#7c3aed"
@@ -1366,35 +1378,37 @@ function TabCatalog(p) {
                       : tag === "Bestseller" ? "#ea580c"
                       : tag === "Welur" ? "#a21caf"
                       : tag === "Basic" ? "#64748b"
-                      : tag === "P\u00f3\u0142przezierne" ? "#0ea5e9"
+                      : tag === "Półprzezierne" ? "#0ea5e9"
                       : tag === "Podszewka" ? "#0d9488"
                       : tag === "3D" ? "#db2777"
-                      : tag === "Wz\u00f3r" ? "#4f46e5"
-                      : tag === "B\u0142ysk" ? "#ca8a04"
+                      : tag === "Wzór" ? "#4f46e5"
+                      : tag === "Błysk" ? "#ca8a04"
                       : tag === "Odpowiedniki" ? "#7c3aed"
                       : "#16a34a";
-                    return ce("span", { key: tag, style: { fontSize: 9.5, fontWeight: 700, color: tc, background: tc + "18", borderRadius: 6, padding: "1px 6px" } }, tag);
+                    return ce("span", { key: tag, style: { fontSize: 10.5, fontWeight: 700, color: tc, background: tc + "18", borderRadius: 6, padding: "1px 7px" } }, tag);
                   })
                 ),
                 it.equivalents && it.equivalents.length > 0 && ce("button", {
                   onClick: function(e) { e.stopPropagation(); setEquivModal(it.name); },
-                  title: "Poka\u017c wszystkie zamienniki",
-                  style: { display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, padding: "5px 10px",
-                    border: "1.5px solid #7c3aed", background: "rgba(124,58,237,0.10)", color: "#7c3aed",
+                  title: "Pokaż wszystkie zamienniki",
+                  style: { alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 10px",
+                    border: "none", background: "var(--bg)", boxShadow: "var(--nm-out-sm)", color: "var(--violet-dark)",
                     borderRadius: 9, fontSize: 11.5, fontWeight: 700, cursor: "pointer" } },
-                  "\uD83D\uDD01 " + it.equivalents.length + " odpowiednik\u00f3w \u2014 zobacz"),
-                it.warn && ce("div", { style: { fontSize: 10, fontWeight: 700, color: "#d97706", marginTop: 2 } }, "\u26A0\uFE0F " + it.warn)
+                  "🔁 " + it.equivalents.length + " odpowiedników — zobacz"),
+                it.warn && ce("div", { style: { fontSize: 11, fontWeight: 700, color: "#b45309" } }, "⚠️ " + it.warn)
               ),
-              ce("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", whiteSpace: "nowrap" } },
-                it.belkowa != null && ce("div", { style: { fontSize: 10, color: "var(--t3)" } }, "belka " + fmtPrice(it.belkowa) + " z\u0142"),
-                it.zakup != null && ce("div", { style: { fontSize: 10, color: "var(--t3)" } }, "zakup " + fmtPrice(it.zakup) + " z\u0142"),
+              ce("div", { style: { marginTop: "auto", display: "flex", alignItems: "center", gap: 8, paddingTop: 8, borderTop: "1px dashed var(--bd2)" } },
+                ce("div", { style: { flex: 1, minWidth: 0, fontSize: 11, color: "var(--t2)", lineHeight: 1.35 } },
+                  it.belkowa != null && ce("div", null, "belka " + fmtPrice(it.belkowa) + " zł"),
+                  it.zakup != null && ce("div", null, "zakup " + fmtPrice(it.zakup) + " zł")
+                ),
                 gr.id === "tkaniny" && ce("button", { onClick: function(e) { e.stopPropagation(); toggleSample(it); },
-                  title: it.hasSample ? "Mamy pr\u00f3bnik \u2014 kliknij, aby odznaczy\u0107" : "Kliknij, je\u015bli mamy pr\u00f3bnik",
-                  style: { border: "1.5px solid " + (it.hasSample ? "#16a34a" : "var(--bd2)"), background: it.hasSample ? "rgba(22,163,74,0.12)" : "transparent", color: it.hasSample ? "#16a34a" : "var(--t3)", borderRadius: 8, padding: "2px 7px", fontSize: 10.5, fontWeight: 700, cursor: "pointer", opacity: it.hasSample ? 1 : 0.6 } },
-                  it.hasSample ? "\u2713 Pr\u00f3bnik" : "+ Pr\u00f3bnik"),
-                ce("div", { style: { fontSize: 14, fontWeight: 800, color: "var(--violet)", marginLeft: "auto" } }, fmtPrice(it.price) + " " + (it.unit || "z\u0142")),
+                  title: it.hasSample ? "Mamy próbnik — kliknij, aby odznaczyć" : "Kliknij, jeśli mamy próbnik",
+                  style: { border: "none", background: "var(--bg)", boxShadow: it.hasSample ? "var(--nm-in-sm)" : "var(--nm-out-sm)", color: it.hasSample ? "#15803d" : "var(--t2)", borderRadius: 9, padding: "4px 9px", fontSize: 11, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
+                  it.hasSample ? "✓ Próbnik" : "+ Próbnik"),
+                ce("div", { style: { fontSize: 15, fontWeight: 800, color: "var(--violet-dark)", whiteSpace: "nowrap" } }, fmtPrice(it.price) + " " + (it.unit || "zł")),
                 (!it.isBase || gr.id === "tkaniny") && ce("button", { onClick: function(e) { e.stopPropagation(); handleDelete(it); },
-                  title: "Usu\u0144", style: { border: "none", background: "none", cursor: "pointer", color: "var(--t3)", fontSize: 13, opacity: 0.5, padding: "0 2px" } }, "\uD83D\uDDD1")
+                  title: "Usuń", "aria-label": "Usuń", style: { border: "none", background: "none", cursor: "pointer", color: "var(--t2)", fontSize: 14, opacity: 0.6, padding: "2px 4px" } }, "🗑")
               )
             );
           })
@@ -1480,7 +1494,7 @@ export function ScreenWarehouse(p) {
       tabs.map(function(t) {
         var active = tab === t.id;
         return ce("button", { key: t.id, onClick: function() { setTab(t.id); },
-          style: { padding: "10px 18px", border: "none", background: "none", cursor: "pointer", fontSize: 14, fontWeight: active ? 700 : 500, color: active ? "var(--violet)" : "var(--t3)", borderBottom: active ? "2px solid var(--violet)" : "2px solid transparent", marginBottom: -2, transition: "all .15s" } },
+          style: { padding: "10px 18px", border: "none", background: "none", cursor: "pointer", fontSize: 14, fontWeight: active ? 700 : 500, color: active ? "var(--violet-dark)" : "var(--t2)", borderBottom: active ? "3px solid var(--violet)" : "3px solid transparent", marginBottom: -2, transition: "all .15s" } },
           t.icon + " " + t.label);
       })
     ),
