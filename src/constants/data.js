@@ -6740,6 +6740,8 @@ export function lookup(val,obj){
 // sztuki przed marszczeniem (pn.w). Wycena = mb × wszycie (20 zł/mb dla klienta, 10 zł nasz koszt)
 // + mb × wartość pasmanterii wpisana ręcznie (c.pasmKoszt, zł/mb).
 export const CURTAIN_TRIM_SEW=[10,20];
+// Podpięcie (proste / bananowe): cena za sztukę (każdy panel zasłony) dla klienta, zł.
+export const CURTAIN_TIEBACK_PRICE=90;
 export const CURTAIN_TIEBACKS=[{id:"proste",label:"Proste"},{id:"bananowe",label:"Bananowe"}];
 export function curtainTrimMb(p){
   var c=p.c||{},par=p.par||{};
@@ -6833,6 +6835,13 @@ export function calc(p){
       if(podszewka){usage.liningMb+=z; usage.fabSell+=z*linP; usage.sewSell+=ks*0.5;}
       lines.push(pn.side+" "+pw+"cm"+(pn.h&&pn.h!==hCm?" \u00d7 h"+pn.h+"cm":"")+" \u00b7 "+z+"mb \u2192 "+koszt.toFixed(2).replace(".",",")+" z\u0142"+(podszewka?" (w tym podszewka)":"")+(c.leadInSides?" (w tym o\u0142\u00f3w +10,00 z\u0142)":""));
     });
+    // Dodatki: podpi\u0119cie (proste / bananowe) \u2014 90 z\u0142 za ka\u017cd\u0105 szt. (panel)
+    var ctTb=curtainTiebackLabel(p),ctTbN=(p.panels||[]).filter(function(pn){return (+pn.w||0)>0;}).length;
+    if(ctTb&&ctTbN>0){
+      var ctTbSum=CURTAIN_TIEBACK_PRICE*ctTbN;
+      lines.push("Podpi\u0119cie "+ctTb+" "+ctTbN+" szt. \u00d7 "+CURTAIN_TIEBACK_PRICE.toFixed(2).replace(".",",")+" z\u0142 = "+ctTbSum.toFixed(2).replace(".",",")+" z\u0142");
+      total+=ctTbSum;usage.sewSell+=ctTbSum;
+    }
     // Dodatki: pasmanteria (boki / d\u00f3\u0142 / g\u00f3ra) \u2014 wszycie 20 z\u0142/mb + r\u0119czna warto\u015b\u0107 pasmanterii za mb
     var ctM=curtainTrimMb(p);
     if(ctM.total>0){

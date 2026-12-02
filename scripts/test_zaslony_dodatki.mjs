@@ -34,8 +34,12 @@ assert.match(r.lines.join("|"), /Pasmanteria 13 mb × 5,00 zł\/mb = 65,00 zł/)
 var u0 = calc(Object.assign(zas({}), { panels: getPanelsForProd(zas({})) })).usage.sewSell;
 var u1 = calc(Object.assign(zas({ pasmBoki: "tak" }), { panels: getPanelsForProd(zas({})) })).usage.sewSell;
 assert.equal(+(u1 - u0).toFixed(2), 200);
-// podpięcie: sama informacja (bez ceny)
-assert.equal(total(zas({ podpiecie: "bananowe" })), base);
+// podpięcie: 90 zł za sztukę (panel) — komplet 2 szt. = 180, jedna zasłona = 90, tak samo proste i bananowe
+assert.equal(total(zas({ podpiecie: "bananowe" })), base + 180);
+assert.equal(total(zas({ podpiecie: "proste" })), base + 180);
+assert.equal(total(zas({ split: "left", podpiecie: "proste" })), total(zas({ split: "left" })) + 90);
+assert.match(calc(Object.assign(zas({ podpiecie: "bananowe" }), { panels: getPanelsForProd(zas({})) })).lines.join("|"), /Podpięcie bananowe 2 szt\. × 90,00 zł = 180,00 zł/);
+assert.equal(total(zas({ podpiecie: "bananowe", pasmBoki: "tak" })), base + 180 + 200);
 assert.equal(curtainTiebackLabel(zas({ podpiecie: "bananowe" })), "bananowe");
 assert.equal(curtainTiebackLabel(zas({ podpiecie: "proste" })), "proste");
 assert.equal(curtainTiebackLabel(zas({})), "");

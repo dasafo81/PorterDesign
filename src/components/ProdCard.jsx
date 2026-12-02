@@ -38,7 +38,7 @@ import {
   PLISA_FABRICS, PLISA_OSPRZET_KOLORY, PLISA_FABRIC_IMAGES, PLISA_SL_OSPRZET_KOLORY, PLISA_GR_LABEL, plisaFabricList,
   calc, tapetaCalc, formatPLN, getPanelsForProd, pillowFabricMetry, pillowFabricLayout, pillowSizeTier, pillowSewPrice,
   PILLOW_SIZES, PILLOW_MODELS, PILLOW_INSERTS, PILLOW_TRIM_SEW, jzLookup,
-  CURTAIN_TRIM_SEW, CURTAIN_TIEBACKS, curtainTrimMb,
+  CURTAIN_TRIM_SEW, CURTAIN_TIEBACKS, CURTAIN_TIEBACK_PRICE, curtainTrimMb,
   BEDSPREAD_MODELS, BEDSPREAD_FILL, BEDSPREAD_TRIMS, bedspreadModel, bedspreadFabricLayout, bedspreadFabricMetry,
   lookup, mg, roundTo10, rrzLookup, arcGeom
 } from '../constants/data.js';
@@ -1292,7 +1292,7 @@ export function ProdCard(p){
             ),
             ce(Fld,{label:"PODPI\u0118CIE"},
               ce(Chips,{items:[ce(Chip,{key:"_none",label:"Brak",active:!c.podpiecie,onClick:function(){sc("podpiecie",undefined);}})].concat(CURTAIN_TIEBACKS.map(function(t){
-                return ce(Chip,{key:t.id,label:t.label,active:c.podpiecie===t.id,onClick:function(){sc("podpiecie",t.id);}});
+                return ce(Chip,{key:t.id,label:t.label+" \u00b7 "+CURTAIN_TIEBACK_PRICE+" z\u0142/szt.",active:c.podpiecie===t.id,onClick:function(){sc("podpiecie",t.id);}});
               }))})
             )
           );
