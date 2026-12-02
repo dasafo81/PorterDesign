@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { sbApi } from '../lib/supabase.js';
+import { S, Pill, btnCompat } from './ui.jsx';
 const ce = React.createElement;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -14,9 +15,9 @@ var ROLE_COLORS = {
   oba:      { bg:"rgba(217,119,6,0.12)", color:"#d97706" }
 };
 
-var inp = { fontSize:13, border:"1.5px solid var(--bd2)", borderRadius:9, background:"var(--bg)", color:"var(--t1)", padding:"9px 12px", width:"100%", boxSizing:"border-box", outline:"none" };
-var lbl = { fontSize:11, fontWeight:700, color:"var(--t3)", textTransform:"uppercase", letterSpacing:"0.07em", marginBottom:6 };
-var btn = function(extra){ return Object.assign({ border:"none", borderRadius:10, cursor:"pointer", fontWeight:700, fontSize:13 }, extra); };
+var inp = Object.assign({}, S.input, { fontSize: 13, padding: "9px 12px" });
+var lbl = S.label;
+var btn = btnCompat;
 
 function field(label, node){
   return ce("div",{style:{marginBottom:12}},
@@ -127,8 +128,7 @@ function ModalContact(p){
     return ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
       opts.map(function(o){
         var active=val===o.id;
-        return ce("button",{key:o.id,onClick:function(){setter(o.id);},
-          style:btn({padding:"8px 14px",background:active?"var(--violet)":"var(--bg2)",color:active?"#fff":"var(--t2)",border:active?"none":"1.5px solid var(--bd2)"})}, o.label);
+        return ce(Pill,{key:o.id,small:true,label:o.label,active:active,onClick:function(){setter(o.id);}});
       }));
   }
 
@@ -317,8 +317,7 @@ export function ScreenContacts(p){
   }
 
   function chip(label,active,onClick,color){
-    return ce("button",{key:label,onClick:onClick,
-      style:btn({padding:"6px 13px",fontSize:12,background:active?(color||"var(--violet)"):"var(--bg2)",color:active?"#fff":"var(--t2)",border:active?"none":"1.5px solid var(--bd2)"})}, label);
+    return ce(Pill,{key:label,small:true,label:label,active:active,onClick:onClick});
   }
 
   return ce("div",{style:{maxWidth:1000,margin:"0 auto"}},

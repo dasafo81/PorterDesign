@@ -8,6 +8,7 @@ import {
   KD_AKCESORIA, RS_MASKS, PRICE_LISTS, hasBuiltinCatalog,
   SHUTTLE_STEROWANIE, SHUTTLE_DOPLATY, SHUTTLE_UCHWYTY, SHUTTLE_MULT
 } from '../constants/data.js';
+import { S, Btn, Pill, Panel, PageHeader, TabBar, FilterMenu, FilterTag } from './ui.jsx';
 const ce = React.createElement;
 
 // ── Konfiguracja ─────────────────────────────────────────────────────────────
@@ -29,32 +30,7 @@ function stockBadge(item) {
   return { label: "OK", color: "#059669", bg: "rgba(5,150,105,0.10)" };
 }
 
-var inp = { fontSize: 13, border: "1.5px solid var(--bd2)", borderRadius: 9, background: "var(--bg)", color: "var(--t1)", padding: "9px 12px", width: "100%", boxSizing: "border-box", outline: "none" };
-var btn = function(extra) { return Object.assign({ border: "none", borderRadius: 10, cursor: "pointer", fontWeight: 700, fontSize: 13 }, extra); };
-
-// ── Wspólne klocki układu (spójne z resztą aplikacji: kafelki neumorficzne) ──
-function Pill(p) {
-  var tones = { violet: "var(--violet-dark)", warn: "#b45309", ok: "#15803d", bad: "#b91c1c" };
-  var col = tones[p.tone || "violet"];
-  return ce("button", { type: "button", "aria-pressed": !!p.active, onClick: p.onClick, title: p.title,
-    style: { padding: p.small ? "6px 12px" : "9px 16px", borderRadius: 11, border: "none", background: "var(--bg)",
-      boxShadow: p.active ? "var(--nm-in)" : "var(--nm-out-sm)", color: p.active ? col : "var(--t1)",
-      fontSize: p.small ? 12.5 : 14, fontWeight: p.active ? 700 : 500, cursor: "pointer", whiteSpace: "nowrap",
-      display: "inline-flex", alignItems: "center", gap: 7, transition: "box-shadow .15s,color .15s" } },
-    p.icon ? ce("span", { style: { fontSize: p.small ? 13 : 16, lineHeight: 1 } }, p.icon) : null,
-    p.label,
-    p.count != null ? ce("span", { style: { background: "var(--bd3)", color: "var(--t2)", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 } }, p.count) : null
-  );
-}
-function Panel(p) {
-  return ce("div", { style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderRadius: 14, padding: "14px 16px", marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 } },
-    React.Children.toArray(p.children));
-}
-function FilterRow(p) {
-  return ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "6px 14px" } },
-    ce("div", { style: { flex: "0 0 96px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--t2)", paddingTop: 8 } }, p.label),
-    ce("div", { style: { flex: "1 1 260px", display: "flex", flexWrap: "wrap", gap: 8, minWidth: 0 } }, React.Children.toArray(p.children)));
-}
+var inp = Object.assign({}, S.input, { fontSize: 13, padding: "9px 12px" });
 
 // ── Parsowanie liczb z przecinkiem jako separatorem dziesiętnym (PL) ────────
 function pnum(v) { return parseFloat(String(v || "").replace(",", ".")) || 0; }
@@ -116,11 +92,11 @@ function ModalItem(p) {
     ce("div", { style: { background: "var(--bg)", borderRadius: 18, padding: "24px 22px", width: "100%", maxWidth: 440, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.20)" } },
       ce("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 } },
         ce("div", { style: { fontSize: 16, fontWeight: 700 } }, isNew ? "Nowa pozycja" : "Edytuj pozycj\u0119"),
-        ce("button", { onClick: p.onClose, style: { border: "none", background: "none", cursor: "pointer", fontSize: 20, color: "var(--t3)" } }, "\u00D7")
+        ce("button", { onClick: p.onClose, style: { border: "none", background: "none", cursor: "pointer", fontSize: 20, color: "var(--t2)" } }, "\u00D7")
       ),
       err && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: "10px 12px", fontSize: 12, color: "#b91c1c", marginBottom: 12 } }, err),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kategoria"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kategoria"),
         ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } },
           CATEGORIES.map(function(c) {
             var active = cat === c.id;
@@ -130,7 +106,7 @@ function ModalItem(p) {
         )
       ),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Nazwa *"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Nazwa *"),
         ce("input", { value: name, onChange: function(e) { setName(e.target.value); }, placeholder: "np. Velvet Monaco, Silent 19mm biały...",
           list: cat === "tkanina" ? "warehouse-fabric-suggestions" : undefined, style: inp }),
         cat === "tkanina" && ce("datalist", { id: "warehouse-fabric-suggestions" },
@@ -144,45 +120,45 @@ function ModalItem(p) {
       (dimMode && cat === "tkanina")
         ? ce("div", { style: { display: "flex", gap: 10, marginBottom: 12, alignItems: "flex-end" } },
             ce("div", { style: { flex: 1 } },
-              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Szeroko\u015b\u0107 \u015bcinka (cm)"),
+              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Szeroko\u015b\u0107 \u015bcinka (cm)"),
               ce("input", { type: "text", inputMode: "decimal", value: dimW, placeholder: "np. 140", onChange: function(e) { setDimW(e.target.value); }, style: inp })
             ),
             ce("div", { style: { flex: 1 } },
-              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "D\u0142ugo\u015b\u0107 \u015bcinka (cm)"),
+              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "D\u0142ugo\u015b\u0107 \u015bcinka (cm)"),
               ce("input", { type: "text", inputMode: "decimal", value: dimL, placeholder: "np. 110", onChange: function(e) { setDimL(e.target.value); }, style: inp })
             ),
-            ce("div", { style: { flex: "0 0 auto", fontSize: 12, color: "var(--t3)", paddingBottom: 10, whiteSpace: "nowrap" } },
+            ce("div", { style: { flex: "0 0 auto", fontSize: 12, color: "var(--t2)", paddingBottom: 10, whiteSpace: "nowrap" } },
               "= " + ((pnum(dimW) / 100) * (pnum(dimL) / 100)).toFixed(2).replace(".", ",") + " m\u00B2")
           )
         : ce("div", { style: { display: "flex", gap: 10, marginBottom: 12 } },
             ce("div", { style: { flex: 2 } },
-              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Ilo\u015B\u0107"),
+              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Ilo\u015B\u0107"),
               ce("input", { type: "number", min: "0", step: cat === "tkanina" ? "0.5" : "1", value: qty, placeholder: "0", onChange: function(e) { setQty(e.target.value); }, style: inp })
             ),
             ce("div", { style: { flex: 1 } },
-              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Jednostka"),
+              ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Jednostka"),
               ce("input", { value: unit, onChange: function(e) { setUnit(e.target.value); }, style: inp })
             )
           ),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kolor / wariant"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kolor / wariant"),
         ce("input", { value: color, onChange: function(e) { setColor(e.target.value); }, placeholder: "np. Beige 02, ecru...", style: inp })
       ),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Dostawca / producent"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Dostawca / producent"),
         ce("input", { value: supplier, onChange: function(e) { setSupplier(e.target.value); }, placeholder: "np. Linia Dekor...", style: inp })
       ),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Lokalizacja"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Lokalizacja"),
         ce("input", { value: location, onChange: function(e) { setLocation(e.target.value); }, placeholder: "np. Rega\u0142 A, p\u00F3\u0142ka 2...", style: inp })
       ),
       ce("div", { style: { marginBottom: 20 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Uwagi"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Uwagi"),
         ce("textarea", { value: notes, onChange: function(e) { setNotes(e.target.value); }, rows: 2, style: Object.assign({}, inp, { resize: "vertical" }) })
       ),
       ce("div", { style: { display: "flex", gap: 10 } },
-        ce("button", { onClick: p.onClose, style: btn({ flex: 1, padding: 12, background: "var(--bg2)", color: "var(--t2)", border: "1.5px solid var(--bd2)" }) }, "Anuluj"),
-        ce("button", { onClick: save, disabled: busy, style: btn({ flex: 2, padding: 12, background: "var(--violet)", color: "#fff", opacity: busy ? 0.7 : 1 }) }, busy ? "Zapisuj\u0119..." : (isNew ? "+ Dodaj" : "Zapisz"))
+        ce("button", { onClick: p.onClose, style: Object.assign({}, S.btnSecondary, { flex: 1, padding: 12 }) }, "Anuluj"),
+        ce("button", { onClick: save, disabled: busy, style: Object.assign({}, S.btnPrimary, { flex: 2, padding: 12, opacity: busy ? 0.7 : 1 }) }, busy ? "Zapisuj\u0119..." : (isNew ? "+ Dodaj" : "Zapisz"))
       )
     )
   );
@@ -247,18 +223,18 @@ function ModalScrap(p) {
     ce("div", { style: { background: "var(--bg)", borderRadius: 18, padding: "24px 22px", width: "100%", maxWidth: 360, boxShadow: "0 20px 60px rgba(0,0,0,0.20)" } },
       ce("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 } },
         ce("div", { style: { fontSize: 16, fontWeight: 700 } }, "\uD83D\uDCCF Nowa szyna"),
-        ce("button", { onClick: p.onClose, style: { border: "none", background: "none", cursor: "pointer", fontSize: 20, color: "var(--t3)" } }, "\u00D7")
+        ce("button", { onClick: p.onClose, style: { border: "none", background: "none", cursor: "pointer", fontSize: 20, color: "var(--t2)" } }, "\u00D7")
       ),
       err && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: "10px 12px", fontSize: 12, color: "#b91c1c", marginBottom: 12 } }, err),
 
       ce("div", { style: { marginBottom: 16 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "D\u0142ugo\u015b\u0107 [cm] *"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "D\u0142ugo\u015b\u0107 [cm] *"),
         ce("input", { type: "number", min: "1", value: len, onChange: function(e) { setLen(e.target.value); }, placeholder: "np. 248", autoFocus: true,
           style: { fontSize: 28, fontWeight: 800, textAlign: "center", padding: "12px", border: "1.5px solid var(--bd2)", borderRadius: 10, background: "var(--bg)", color: "var(--t1)", width: "100%", boxSizing: "border-box", outline: "none" } })
       ),
 
       ce("div", { style: { marginBottom: 16 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Typ"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Typ"),
         ce("div", { style: { display: "flex", gap: 6 } },
           RAIL_TYPES.map(function(t) {
             var active = railType === t;
@@ -269,7 +245,7 @@ function ModalScrap(p) {
       ),
 
       ce("div", { style: { marginBottom: 16 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Ilo\u015b\u0107 sztuk"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Ilo\u015b\u0107 sztuk"),
         ce("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
           ce("button", { onClick: function() { setQty(Math.max(1, (parseInt(qty) || 1) - 1)); },
             style: { border: "1.5px solid var(--bd2)", background: "var(--bg2)", color: "var(--t2)", borderRadius: 8, width: 32, height: 32, cursor: "pointer", fontSize: 16, fontWeight: 700 } }, "\u2212"),
@@ -280,7 +256,7 @@ function ModalScrap(p) {
       ),
 
       ce("div", { style: { marginBottom: 22 } },
-        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kolor"),
+        ce("div", { style: { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 } }, "Kolor"),
         ce("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
           COLORS.map(function(c) {
             var isInna = c === "inna";
@@ -401,7 +377,7 @@ function TabRails(p) {
     ce("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 10 } },
       ce("div", null,
         ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)" } }, "\uD83D\uDCCF Szyny KS"),
-        ce("div", { style: { fontSize: 12, color: "var(--t3)", marginTop: 2 } }, filtered.length + " szt.")
+        ce("div", { style: { fontSize: 12, color: "var(--t2)", marginTop: 2 } }, filtered.length + " szt.")
       ),
       ce("button", { onClick: function() { setShowModal(true); },
         style: { padding: "8px 16px", background: "var(--violet)", color: "#fff", border: "none", borderRadius: 10, cursor: "pointer", fontWeight: 700, fontSize: 13 } },
@@ -410,7 +386,7 @@ function TabRails(p) {
 
     // Filtr typ
     ce("div", { style: { display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap", alignItems: "center" } },
-      ce("span", { style: { fontSize: 11, color: "var(--t3)", marginRight: 2 } }, "Typ:"),
+      ce("span", { style: { fontSize: 11, color: "var(--t2)", marginRight: 2 } }, "Typ:"),
       ce("button", { onClick: function() { setFilterType(""); }, style: filterType === "" ? pillActive : pillBase }, "Wszystkie"),
       allTypes.map(function(t) {
         return ce("button", { key: t, onClick: function() { setFilterType(filterType === t ? "" : t); }, style: filterType === t ? pillActive : pillBase }, t);
@@ -418,8 +394,8 @@ function TabRails(p) {
     ),
 
     err && ce("div", { style: { color: "#dc2626", fontSize: 13, marginBottom: 10 } }, err),
-    loading && ce("div", { style: { color: "var(--t3)", fontSize: 13, padding: "20px 0" } }, "\u23f3 \u0141adowanie..."),
-    !loading && filtered.length === 0 && ce("div", { style: { color: "var(--t3)", fontSize: 13, padding: "20px 0" } }, "Brak szyn."),
+    loading && ce("div", { style: { color: "var(--t2)", fontSize: 13, padding: "20px 0" } }, "\u23f3 \u0141adowanie..."),
+    !loading && filtered.length === 0 && ce("div", { style: { color: "var(--t2)", fontSize: 13, padding: "20px 0" } }, "Brak szyn."),
 
     // Tabela 3-kolumnowa
     !loading && filtered.length > 0 && ce("div", { style: { border: "0.5px solid var(--bd2)", borderRadius: 12, overflow: "hidden" } },
@@ -436,7 +412,7 @@ function TabRails(p) {
                   borderRight: "0.5px solid var(--bd2)", fontSize: 12, fontWeight: 600, color: "var(--t1)", textAlign: "left" } },
                 ce("span", { style: { display: "inline-block", width: 9, height: 9, borderRadius: "50%", background: dotBg, border: "0.5px solid " + dotBorder, marginRight: 6, verticalAlign: "middle" } }),
                 color.charAt(0).toUpperCase() + color.slice(1),
-                ce("span", { style: { fontSize: 10, color: "var(--t3)", fontWeight: 400, marginLeft: 6 } }, (byColor[color]||[]).length + " szt.")
+                ce("span", { style: { fontSize: 10, color: "var(--t2)", fontWeight: 400, marginLeft: 6 } }, (byColor[color]||[]).length + " szt.")
               );
             })
           ),
@@ -444,8 +420,8 @@ function TabRails(p) {
           ce("tr", null,
             colorSet.map(function(color) {
               return [
-                ce("th", { key: color + "-len", style: { padding: "4px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 9, fontWeight: 600, color: "var(--t3)", textAlign: "left", letterSpacing: ".05em", textTransform: "uppercase", width: "10%" } }, "cm"),
-                ce("th", { key: color + "-type", style: { padding: "4px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", borderRight: "0.5px solid var(--bd2)", fontSize: 9, fontWeight: 600, color: "var(--t3)", textAlign: "left", letterSpacing: ".05em", textTransform: "uppercase" } }, "typ")
+                ce("th", { key: color + "-len", style: { padding: "4px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 9, fontWeight: 600, color: "var(--t2)", textAlign: "left", letterSpacing: ".05em", textTransform: "uppercase", width: "10%" } }, "cm"),
+                ce("th", { key: color + "-type", style: { padding: "4px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", borderRight: "0.5px solid var(--bd2)", fontSize: 9, fontWeight: 600, color: "var(--t2)", textAlign: "left", letterSpacing: ".05em", textTransform: "uppercase" } }, "typ")
               ];
             })
           )
@@ -469,10 +445,10 @@ function TabRails(p) {
                   ce("td", { key: color + "-len", style: { padding: "5px 12px", borderBottom: "0.5px solid var(--bd3)" } },
                     ce("div", { style: { display: "flex", alignItems: "center", gap: 4 } },
                       ce("span", { style: { fontSize: 15, fontWeight: 600, color: "var(--violet)" } }, scrap.length_cm),
-                      ce("span", { style: { fontSize: 9, color: "var(--t3)" } }, "cm"),
+                      ce("span", { style: { fontSize: 9, color: "var(--t2)" } }, "cm"),
                       cnt > 1 && ce("span", { title: cnt + " szt. tej samej d\u0142ugo\u015bci", style: { fontSize: 11, fontWeight: 700, color: "var(--t1)", background: "var(--bg2)", border: "0.5px solid var(--bd2)", borderRadius: 20, padding: "0 7px", marginLeft: 2 } }, "\u00d7 " + cnt),
                       ce("button", { onClick: function() { handleDelete(grp.items[cnt - 1], cnt); }, title: cnt > 1 ? "Usu\u0144 1 szt." : "Usu\u0144",
-                        style: { border: "none", background: "none", cursor: "pointer", color: "var(--t3)", fontSize: 12, padding: "0 2px", opacity: .4, marginLeft: 2, lineHeight: 1 } }, "\uD83D\uDDD1")
+                        style: { border: "none", background: "none", cursor: "pointer", color: "var(--t2)", fontSize: 12, padding: "0 2px", opacity: .4, marginLeft: 2, lineHeight: 1 } }, "\uD83D\uDDD1")
                     )
                   ),
                   ce("td", { key: color + "-type", style: { padding: "5px 12px", borderBottom: "0.5px solid var(--bd3)", borderRight: "0.5px solid var(--bd2)" } },
@@ -515,7 +491,7 @@ function TabCenniki(p) {
   return ce("div", null,
     ce("div", { style: { marginBottom: 12 } },
       ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)" } }, "\uD83D\uDCB0 Cenniki"),
-      ce("div", { style: { fontSize: 12, color: "var(--t3)", marginTop: 2 } },
+      ce("div", { style: { fontSize: 12, color: "var(--t2)", marginTop: 2 } },
         lists.length + " cennik" + (lists.length === 1 ? "" : "i")),
       ce("button", { onClick: function() { setShowImport(true); },
         style: { marginTop: 8, padding: "8px 14px", borderRadius: 10, border: "1.5px solid var(--violet)", background: "transparent", color: "var(--violet)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" } },
@@ -529,7 +505,7 @@ function TabCenniki(p) {
       })
     ),
 
-    !active && ce("div", { style: { color: "var(--t3)", fontSize: 13, padding: "20px 0" } }, "Brak cennik\u00f3w \u2014 zaimportuj pierwszy z pliku CSV/XLSX."),
+    !active && ce("div", { style: { color: "var(--t2)", fontSize: 13, padding: "20px 0" } }, "Brak cennik\u00f3w \u2014 zaimportuj pierwszy z pliku CSV/XLSX."),
 
     active && ce("div", null,
       ce("div", { style: { fontSize: 13, fontWeight: 700, color: "var(--t1)", marginBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "center" } }, active.title,
@@ -538,9 +514,9 @@ function TabCenniki(p) {
         ce("table", { style: { width: "100%", borderCollapse: "collapse" } },
           ce("thead", null,
             ce("tr", null,
-              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t3)", textAlign: "left", textTransform: "uppercase", letterSpacing: ".05em" } }, "Us\u0142uga"),
-              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t3)", textAlign: "right", textTransform: "uppercase", letterSpacing: ".05em" } }, "Cena netto"),
-              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t3)", textAlign: "right", textTransform: "uppercase", letterSpacing: ".05em" } }, "Cena dla klienta")
+              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t2)", textAlign: "left", textTransform: "uppercase", letterSpacing: ".05em" } }, "Us\u0142uga"),
+              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t2)", textAlign: "right", textTransform: "uppercase", letterSpacing: ".05em" } }, "Cena netto"),
+              ce("th", { style: { padding: "8px 12px", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", fontSize: 11, fontWeight: 700, color: "var(--t2)", textAlign: "right", textTransform: "uppercase", letterSpacing: ".05em" } }, "Cena dla klienta")
             )
           ),
           ce("tbody", null,
@@ -627,15 +603,10 @@ function TabWarehouse(p) {
   });
 
   return ce("div", null,
-    ce("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 } },
-      ce("div", null,
-        ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)" } }, "\uD83D\uDCE6 Stan magazynu"),
-        ce("div", { style: { fontSize: 12, color: "var(--t3)", marginTop: 2 } }, items.length + " pozycji" + (lowCount > 0 ? " \u00B7 \u26A0\uFE0F " + lowCount + " wymaga uzupe\u0142nienia" : ""))
-      ),
-      ce("button", { onClick: function() { setEditItem(activeCat !== "all" ? { category: activeCat } : {}); },
-        style: btn({ padding: "10px 18px", background: "var(--violet)", color: "#fff", display: "flex", alignItems: "center", gap: 6 }) },
-        ce("span", { style: { fontSize: 16 } }, "+"), "Dodaj pozycj\u0119")
-    ),
+    ce(PageHeader, { icon: "\uD83D\uDCE6", title: "Stan magazynu",
+      subtitle: items.length + " pozycji" + (lowCount > 0 ? " \u00B7 \u26A0\uFE0F " + lowCount + " wymaga uzupe\u0142nienia" : ""),
+      actions: ce(Btn, { variant: "primary", icon: "+", onClick: function() { setEditItem(activeCat !== "all" ? { category: activeCat } : {}); } }, "Dodaj pozycj\u0119") }),
+
 
     ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 } },
       allCats.map(function(c) {
@@ -651,12 +622,12 @@ function TabWarehouse(p) {
     ),
 
     err && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: 12, fontSize: 13, color: "#b91c1c", marginBottom: 14 } }, err),
-    loading && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t3)" } }, "\u23F3 \u0141adowanie..."),
+    loading && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t2)" } }, "\u23F3 \u0141adowanie..."),
 
-    !loading && filtered.length === 0 && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t3)" } },
+    !loading && filtered.length === 0 && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t2)" } },
       ce("div", { style: { fontSize: 36, marginBottom: 10 } }, "\uD83D\uDCE6"),
       ce("div", { style: { fontSize: 14, fontWeight: 600, color: "var(--t1)" } }, search || activeCat !== "all" ? "Brak pasuj\u0105cych pozycji" : "Magazyn jest pusty"),
-      ce("div", { style: { fontSize: 12, color: "var(--t3)", marginTop: 6 } }, !search && activeCat === "all" ? "Kliknij + Dodaj pozycj\u0119" : "Zmie\u0144 filtry")
+      ce("div", { style: { fontSize: 12, color: "var(--t2)", marginTop: 6 } }, !search && activeCat === "all" ? "Kliknij + Dodaj pozycj\u0119" : "Zmie\u0144 filtry")
     ),
 
     !loading && filtered.length > 0 && ce("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
@@ -952,7 +923,7 @@ function ModalCatalogItem(p) {
       .catch(function(e) { setBusy(false); alert("B\u0142\u0105d: " + e.message); });
   }
 
-  var lbl = { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 };
+  var lbl = { fontSize: 11, fontWeight: 700, color: "var(--t2)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 };
   return ce("div", { style: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999, padding: 16 },
       onClick: function(e) { if (e.target === e.currentTarget) p.onClose(); } },
     ce("div", { style: { background: "var(--bg)", borderRadius: 16, padding: 24, width: "min(440px, 94vw)", maxHeight: "88vh", overflowY: "auto", border: "1px solid var(--bd2)", boxShadow: "0 12px 40px rgba(0,0,0,0.2)" } },
@@ -961,7 +932,7 @@ function ModalCatalogItem(p) {
       getFabricProducerNotes(meta) && ce("div", { style: { fontSize: 11.5, color: "var(--t2)", lineHeight: 1.5, background: "var(--bg2)", border: "1px solid var(--bd2)", borderRadius: 8, padding: "8px 10px", marginBottom: 14 } },
         ce("div", { style: { fontWeight: 700, color: "#b45309", marginBottom: 2 } }, "\u26A0\uFE0F Uwagi dostawcy \u2014 " + meta),
         getFabricProducerNotes(meta).map(function(x, i) { return ce("div", { key: i }, "\u2022 " + x); })),
-      isBase && ce("div", { style: { fontSize: 11, color: "var(--t3)", marginBottom: 16 } },
+      isBase && ce("div", { style: { fontSize: 11, color: "var(--t2)", marginBottom: 16 } },
         "Pozycja z cennika \u2014 zapis utworzy nadpisanie (orygina\u0142 pozostaje w kodzie)."),
       !isBase && ce("div", { style: { height: 12 } }),
 
@@ -998,11 +969,11 @@ function ModalCatalogItem(p) {
       ce("div", { style: { marginBottom: 12 } },
         ce("div", { style: lbl }, "Sk\u0142ad"),
         ce("input", { value: sklad, onChange: function(e) { setSklad(e.target.value); }, placeholder: "np. 100% PES", style: inp }),
-        grp === "tkaniny" && ce("div", { style: { fontSize: 11, color: "var(--t3)", marginTop: 5 } },
+        grp === "tkaniny" && ce("div", { style: { fontSize: 11, color: "var(--t2)", marginTop: 5 } },
           "Kategoria (auto, wg sk\u0142adu): ",
           liveCategory ? ce("strong", { style: { color: "var(--t2)" } }, liveCategory) : "\u2014")
       ),
-      grp === "tkaniny" && ce("div", { style: { fontSize: 11, color: "var(--t3)", marginTop: -4, marginBottom: 12 } },
+      grp === "tkaniny" && ce("div", { style: { fontSize: 11, color: "var(--t2)", marginTop: -4, marginBottom: 12 } },
         "Kategorie automatyczne: ",
         ce("strong", { style: { color: "var(--t2)" } },
           [liveBlackout, liveHigh ? HIGH_FABRIC_TAG : null].filter(Boolean).join(", ") || "\u2014"),
@@ -1060,12 +1031,12 @@ function ModalCatalogItem(p) {
       formErr && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "#b91c1c", marginBottom: 12 } }, formErr),
 
       ce("div", { style: { display: "flex", gap: 10 } },
-        ce("button", { onClick: p.onClose, style: btn({ flex: 1, padding: 12, background: "var(--bg2)", color: "var(--t2)", border: "1.5px solid var(--bd2)" }) }, "Anuluj"),
-        ce("button", { onClick: save, disabled: busy, style: btn({ flex: 2, padding: 12, background: "var(--violet)", color: "#fff", opacity: busy ? 0.7 : 1 }) },
+        ce("button", { onClick: p.onClose, style: Object.assign({}, S.btnSecondary, { flex: 1, padding: 12 }) }, "Anuluj"),
+        ce("button", { onClick: save, disabled: busy, style: Object.assign({}, S.btnPrimary, { flex: 2, padding: 12, opacity: busy ? 0.7 : 1 }) },
           busy ? "Zapisuj\u0119..." : "Zapisz")
       ),
       isBase && hasRow && ce("button", { onClick: resetBase, disabled: busy,
-        style: { marginTop: 10, width: "100%", padding: 10, borderRadius: 10, border: "1.5px solid var(--bd2)", background: "transparent", color: "var(--t3)", fontSize: 12, fontWeight: 600, cursor: "pointer" } },
+        style: { marginTop: 10, width: "100%", padding: 10, borderRadius: 10, border: "1.5px solid var(--bd2)", background: "transparent", color: "var(--t2)", fontSize: 12, fontWeight: 600, cursor: "pointer" } },
         "\u21BA Przywr\u00f3\u0107 warto\u015bci z cennika"),
       grp === "tkaniny" && (hasRow || isBase) && p.onDelete && ce("button", { onClick: function() { p.onDelete(it); }, disabled: busy,
         style: { marginTop: 10, width: "100%", padding: 10, borderRadius: 10, border: "1.5px solid rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.06)", color: "#dc2626", fontSize: 12, fontWeight: 700, cursor: "pointer" } },
@@ -1236,92 +1207,85 @@ function TabCatalog(p) {
     }).filter(function(x) { return x.items.length > 0; });
 
   return ce("div", null,
-    ce("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 } },
-      ce("div", null,
-        ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)" } }, "\uD83D\uDCD1 Katalog produkt\u00f3w"),
-        ce("div", { style: { fontSize: 12, color: "var(--t3)", marginTop: 2 } },
-          totalItems + " pozycji cennikowych" + (noHeightCount > 0 ? " \u00B7 \u26A0\uFE0F " + noHeightCount + " tkanin bez wysoko\u015bci" : ""))
-      ),
-      ce("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
-        ce("button", { onClick: function() { setShowImport(true); },
-          style: btn({ padding: "10px 18px", background: "transparent", color: "var(--violet)", border: "1.5px solid var(--violet)", display: "flex", alignItems: "center", gap: 6 }) },
-          "\uD83D\uDCE5 Importuj z pliku"),
-        ce("button", { onClick: function() { setEditItem({ groupId: activeCat !== "all" ? activeCat : "inne" }); },
-          style: btn({ padding: "10px 18px", background: "var(--violet)", color: "#fff", display: "flex", alignItems: "center", gap: 6 }) },
-          ce("span", { style: { fontSize: 16 } }, "+"), "Dodaj produkt"))
-    ),
+    ce(PageHeader, { icon: "\uD83D\uDCD1", title: "Katalog produkt\u00f3w",
+      subtitle: totalItems + " pozycji cennikowych" + (noHeightCount > 0 ? " \u00B7 \u26A0\uFE0F " + noHeightCount + " tkanin bez wysoko\u015bci" : ""),
+      actions: [
+        ce(Btn, { key: "imp", variant: "outline", icon: "\uD83D\uDCE5", onClick: function() { setShowImport(true); } }, "Importuj z pliku"),
+        ce(Btn, { key: "add", variant: "primary", icon: "+", onClick: function() { setEditItem({ groupId: activeCat !== "all" ? activeCat : "inne" }); } }, "Dodaj produkt")
+      ] }),
+
     showImport && ce(ModalCatalogImport, { mode: "catalog", existing: rows, defaultGroup: activeCat !== "all" && ["tkaniny", "tapety", "inne"].indexOf(activeCat) >= 0 ? activeCat : "tkaniny",
       onClose: function() { setShowImport(false); }, onDone: reload }),
     !loading && totalItems === 0 && ce("div", { style: { border: "2px dashed var(--bd2)", borderRadius: 14, padding: 28, textAlign: "center", marginBottom: 18 } },
       ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)", marginBottom: 6 } }, "Tw\u00f3j katalog jest pusty"),
-      ce("div", { style: { fontSize: 13, color: "var(--t3)", marginBottom: 14 } }, "Wgraj cennik dostawcy (CSV lub XLSX) \u2014 kolumny dopasujemy automatycznie, a przed zapisem zobaczysz podgl\u0105d."),
-      ce("button", { onClick: function() { setShowImport(true); }, style: btn({ padding: "10px 22px", background: "var(--violet)", color: "#fff" }) }, "\uD83D\uDCE5 Zaimportuj pierwszy cennik")),
+      ce("div", { style: { fontSize: 13, color: "var(--t2)", marginBottom: 14 } }, "Wgraj cennik dostawcy (CSV lub XLSX) \u2014 kolumny dopasujemy automatycznie, a przed zapisem zobaczysz podgl\u0105d."),
+      ce("button", { onClick: function() { setShowImport(true); }, style: Object.assign({}, S.btnPrimary, { padding: "10px 22px" }) }, "\uD83D\uDCE5 Zaimportuj pierwszy cennik")),
 
     (function() {
       var MAIN = ["all", "tkaniny", "tapety", "inne"];
-      function catPill(c, small) {
-        var count = c.id === "all" ? totalItems : (groups.find(function(gr) { return gr.id === c.id; }) || { items: [] }).items.length;
-        return ce(Pill, { key: c.id, small: small, icon: c.icon, label: c.label, count: count, active: activeCat === c.id,
-          onClick: function() { setActiveCat(c.id); setActiveMeta(null); setActiveTag(null); } });
-      }
+      function cnt(id) { return id === "all" ? totalItems : (groups.find(function(gr) { return gr.id === id; }) || { items: [] }).items.length; }
+      function goCat(id) { setActiveCat(id); setActiveMeta(null); setActiveTag(null); setActiveColl(null); }
       var main = catTabs.filter(function(c) { return MAIN.indexOf(c.id) >= 0; });
       var rest = catTabs.filter(function(c) { return MAIN.indexOf(c.id) < 0; });
-      return ce("div", { style: { marginBottom: 14, display: "flex", flexDirection: "column", gap: 12 } },
-        ce("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 } }, main.map(function(c) { return catPill(c, false); })),
-        rest.length > 0 && ce(FilterRow, { label: "Nap\u0119dy i akcesoria" }, rest.map(function(c) { return catPill(c, true); }))
+      var restActive = rest.find(function(c) { return c.id === activeCat; });
+      return ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 } },
+        main.map(function(c) { return ce(Pill, { key: c.id, icon: c.icon, label: c.label, count: cnt(c.id), active: activeCat === c.id, onClick: function() { goCat(c.id); } }); }),
+        rest.length > 0 && ce(FilterMenu, { label: "Napędy i akcesoria", valueLabel: restActive ? restActive.label : "wybierz…", active: !!restActive,
+          items: rest.map(function(c) { return { key: c.id, label: c.label, icon: c.icon, count: cnt(c.id), active: activeCat === c.id }; }),
+          onPick: function(it) { goCat(it.key); } })
       );
     })(),
 
-    ce(Panel, null,
-      ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "🔍 Szukaj produktu, producenta...",
-        style: Object.assign({}, inp, { fontSize: 14, padding: "11px 14px" }) }),
+    (function() {
+      var inAllOrFab = activeCat === "all" || activeCat === "tkaniny";
+      // Status = niezależne flagi (można włączyć kilka naraz)
+      var status = [];
+      if (noHeightCount > 0) status.push({ key: "noh", label: "Bez wysokości", icon: "⚠️", count: noHeightCount, active: onlyNoH, run: function() { setOnlyNoH(!onlyNoH); }, clear: function() { setOnlyNoH(false); } });
+      if (fabG && inAllOrFab) {
+        status.push({ key: "smp-yes", label: "Mamy próbnik", icon: "✅", count: sampleCount, active: sampleFilter === "yes", run: function() { setSampleFilter(sampleFilter === "yes" ? null : "yes"); }, clear: function() { setSampleFilter(null); } });
+        status.push({ key: "smp-no", label: "Bez próbnika", icon: "⬜", count: noSampleCount, active: sampleFilter === "no", run: function() { setSampleFilter(sampleFilter === "no" ? null : "no"); }, clear: function() { setSampleFilter(null); } });
+      }
+      missingCounts.forEach(function(x) {
+        status.push({ key: "m-" + x.k, label: x.l, icon: "⚠️", count: x.count, active: missingFilter === x.k, run: function() { setMissingFilter(missingFilter === x.k ? null : x.k); }, clear: function() { setMissingFilter(null); } });
+      });
+      if (hiddenFabrics.length > 0 && inAllOrFab) status.push({ key: "hid", label: "Usunięte", icon: "🗑", count: hiddenFabrics.length, active: showHidden, run: function() { setShowHidden(!showHidden); }, clear: function() { setShowHidden(false); } });
+      var statusOn = status.filter(function(x) { return x.active; });
 
-      producers.length > 1 && ce(FilterRow, { label: "Producent" },
-        ce(Pill, { small: true, label: "Wszyscy", active: !activeMeta, onClick: function() { setActiveMeta(null); } }),
-        producers.map(function(prod) {
-          return ce(Pill, { key: prod, small: true, label: prod, active: activeMeta === prod, onClick: function() { setActiveMeta(prod); } });
-        })
-      ),
+      var tagOn = activeTag && fabricTagCounts.some(function(x) { return x.tag === activeTag; }) ? activeTag : null;
+      var chips = [];
+      if (q) chips.push({ key: "q", label: "Szukaj: " + search.trim(), clear: function() { setSearch(""); } });
+      if (activeMeta) chips.push({ key: "meta", label: "Producent: " + activeMeta, clear: function() { setActiveMeta(null); } });
+      if (collFilter) chips.push({ key: "coll", label: "Kolekcja: " + collFilter, clear: function() { setActiveColl(null); } });
+      if (tagOn) chips.push({ key: "tag", label: "Kategoria: " + tagOn, clear: function() { setActiveTag(null); } });
+      statusOn.forEach(function(x) { chips.push({ key: x.key, label: x.label, clear: x.clear }); });
+      function clearAll() { setSearch(""); setActiveMeta(null); setActiveColl(null); setActiveTag(null); setOnlyNoH(false); setSampleFilter(null); setMissingFilter(null); setShowHidden(false); }
 
-      collections.length > 1 && ce(FilterRow, { label: "Kolekcja" },
-        ce("select", { value: collFilter || "", onChange: function(e) { setActiveColl(e.target.value || null); },
-          style: Object.assign({}, inp, { width: "auto", minWidth: 220, maxWidth: "100%", cursor: "pointer", fontWeight: collFilter ? 700 : 500 }) },
-          ce("option", { value: "" }, "Wszystkie kolekcje (" + collections.length + ")"),
-          collections.map(function(c) { return ce("option", { key: c, value: c }, c); }))
-      ),
-
-      fabricTagCounts.length > 0 && ce(FilterRow, { label: "Kategoria" },
-        ce(Pill, { small: true, label: "Wszystkie", active: !activeTag, onClick: function() { setActiveTag(null); } }),
-        fabricTagCounts.map(function(x) {
-          var icon = x.tag === "Trudnopalne" ? "🔥"
-            : x.tag === "Dźwiękoszczelne" ? "🔇"
-            : x.tag === "Termiczne" ? "🌡️"
-            : x.tag === "Wzór" ? "🎨"
-            : x.tag === "Błysk" ? "✨"
-            : x.tag === "Blackout" ? "🌑"
-            : x.tag === "Dimout" ? "🌓"
-            : x.tag === HIGH_FABRIC_TAG ? "↕️"
-            : "🌿";
-          return ce(Pill, { key: x.tag, small: true, icon: icon, label: x.tag, count: x.count, active: activeTag === x.tag, onClick: function() { setActiveTag(x.tag); } });
-        })
-      ),
-
-      (noHeightCount > 0 || fabG || hiddenFabrics.length > 0 || missingCounts.length > 0) && ce(FilterRow, { label: "Status" },
-        noHeightCount > 0 && ce(Pill, { small: true, tone: "warn", icon: "⚠️", label: "Bez wysokości", count: noHeightCount, active: onlyNoH, onClick: function() { setOnlyNoH(!onlyNoH); } }),
-        fabG && (activeCat === "all" || activeCat === "tkaniny") && [
-          { k: "yes", l: "Mamy próbnik", n: sampleCount, icon: "✅", tone: "ok" },
-          { k: "no",  l: "Bez próbnika", n: noSampleCount, icon: "⬜", tone: "violet" }
-        ].map(function(x) {
-          return ce(Pill, { key: "smp-" + x.k, small: true, tone: x.tone, icon: x.icon, label: x.l, count: x.n, active: sampleFilter === x.k,
-            onClick: function() { setSampleFilter(sampleFilter === x.k ? null : x.k); } });
-        }),
-        missingCounts.map(function(x) {
-          return ce(Pill, { key: x.k, small: true, tone: "warn", icon: "⚠️", label: x.l, count: x.count, active: missingFilter === x.k,
-            onClick: function() { setMissingFilter(missingFilter === x.k ? null : x.k); } });
-        }),
-        hiddenFabrics.length > 0 && (activeCat === "all" || activeCat === "tkaniny") && ce(Pill, { key: "hidden", small: true, tone: "bad", icon: "🗑", label: "Usunięte", count: hiddenFabrics.length, active: showHidden, onClick: function() { setShowHidden(!showHidden); } })
-      )
-    ),
+      return ce(Panel, null,
+        ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 } },
+          ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "🔍 Szukaj produktu, producenta...",
+            style: Object.assign({}, inp, { flex: "1 1 260px", width: "auto", fontSize: 14, padding: "10px 14px" }) }),
+          producers.length > 1 && ce(FilterMenu, { label: "Producent", valueLabel: activeMeta || "wszyscy", active: !!activeMeta,
+            items: [{ key: "", label: "Wszyscy producenci", active: !activeMeta }].concat(producers.map(function(pr) {
+              return { key: pr, label: pr, count: activeGroupForMeta.items.filter(function(it) { return it.meta === pr; }).length, active: activeMeta === pr };
+            })),
+            onPick: function(it) { setActiveMeta(it.key || null); } }),
+          collections.length > 1 && ce(FilterMenu, { label: "Kolekcja", valueLabel: collFilter || "wszystkie", active: !!collFilter,
+            items: [{ key: "", label: "Wszystkie kolekcje (" + collections.length + ")", active: !collFilter }].concat(collections.map(function(c) { return { key: c, label: c, active: collFilter === c }; })),
+            onPick: function(it) { setActiveColl(it.key || null); } }),
+          fabricTagCounts.length > 0 && ce(FilterMenu, { label: "Kategoria", valueLabel: tagOn || "wszystkie", active: !!tagOn,
+            items: [{ key: "", label: "Wszystkie kategorie", active: !tagOn }].concat(fabricTagCounts.map(function(x) {
+              return { key: x.tag, label: x.tag, count: x.count, active: activeTag === x.tag };
+            })),
+            onPick: function(it) { setActiveTag(it.key || null); } }),
+          status.length > 0 && ce(FilterMenu, { label: "Status", valueLabel: statusOn.length ? statusOn.length + " aktywne" : "dowolny", active: statusOn.length > 0, multi: true,
+            items: status, onPick: function(it) { it.run(); } })
+        ),
+        chips.length > 0 && ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 } },
+          chips.map(function(c) { return ce(FilterTag, { key: c.key, label: c.label, onClear: c.clear }); }),
+          ce(Btn, { variant: "ghost", size: "sm", onClick: clearAll }, "Wyczyść wszystko")
+        )
+      );
+    })(),
 
     showHidden && hiddenFabrics.length > 0 && ce("div", { style: { border: "1.5px solid rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.04)", borderRadius: 12, padding: "12px 14px", marginBottom: 16 } },
       ce("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--t2)", marginBottom: 8 } }, "\uD83D\uDDD1 Tkaniny usuni\u0119te z katalogu"),
@@ -1329,7 +1293,7 @@ function TabCatalog(p) {
         return ce("div", { key: h.row.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "0.5px solid var(--bd2)" } },
           ce("div", { style: { flex: 1, minWidth: 0, fontSize: 13, color: "var(--t1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
             h.name,
-            ce("span", { style: { fontSize: 11, color: "var(--t3)", marginLeft: 6 } }, [h.meta, h.own ? "w\u0142asna" : "z cennika"].filter(Boolean).join(" \u00B7 "))),
+            ce("span", { style: { fontSize: 11, color: "var(--t2)", marginLeft: 6 } }, [h.meta, h.own ? "w\u0142asna" : "z cennika"].filter(Boolean).join(" \u00B7 "))),
           ce("button", { onClick: function() { handleRestore(h.row); },
             style: { border: "1.5px solid var(--bd2)", background: "var(--bg2)", color: "var(--violet)", borderRadius: 8, padding: "4px 10px", fontSize: 11.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" } },
             "\u21BA Przywr\u00f3\u0107"));
@@ -1337,9 +1301,9 @@ function TabCatalog(p) {
     ),
 
     err && ce("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: 12, fontSize: 13, color: "#b91c1c", marginBottom: 14 } }, err),
-    loading && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t3)" } }, "\u23F3 \u0141adowanie..."),
+    loading && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t2)" } }, "\u23F3 \u0141adowanie..."),
 
-    !loading && rendered.length === 0 && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t3)" } },
+    !loading && rendered.length === 0 && ce("div", { style: { textAlign: "center", padding: "50px 0", color: "var(--t2)" } },
       ce("div", { style: { fontSize: 36, marginBottom: 10 } }, "\uD83D\uDD0D"),
       ce("div", { style: { fontSize: 14, fontWeight: 600, color: "var(--t1)" } }, "Brak pasuj\u0105cych produkt\u00f3w")
     ),
@@ -1448,7 +1412,7 @@ function ModalEquivalents(p) {
     ce("div", { style: { background: "var(--bg)", borderRadius: 16, padding: 24, width: "min(520px, 94vw)", maxHeight: "88vh", overflowY: "auto", border: "1px solid var(--bd2)", boxShadow: "0 12px 40px rgba(0,0,0,0.2)" } },
       ce("div", { style: { fontSize: 16, fontWeight: 700, color: "var(--t1)", marginBottom: 4 } },
         "\uD83D\uDD01 Odpowiedniki — " + p.name),
-      ce("div", { style: { fontSize: 12, color: "var(--t3)", marginBottom: 16 } },
+      ce("div", { style: { fontSize: 12, color: "var(--t2)", marginBottom: 16 } },
         "Te tkaniny s\u0105 swoimi wzajemnymi zamiennikami. Kliknij, aby poda\u0107 klientowi inn\u0105 z tej grupy."),
       ce("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
         rows.map(function(r) {
@@ -1465,7 +1429,7 @@ function ModalEquivalents(p) {
             ce("div", { style: { flex: 1, minWidth: 0 } },
               ce("div", { style: { fontSize: 14, fontWeight: 700, color: "var(--t1)" } },
                 r.name, r.self ? ce("span", { style: { fontSize: 10, fontWeight: 700, color: "var(--violet)", marginLeft: 8 } }, "• ta tkanina") : null),
-              ce("div", { style: { fontSize: 11, color: "var(--t3)", marginTop: 2 } }, sub)
+              ce("div", { style: { fontSize: 11, color: "var(--t2)", marginTop: 2 } }, sub)
             ),
             it && it.hasSample && ce("span", { style: { fontSize: 10, fontWeight: 700, color: "#16a34a", background: "rgba(22,163,74,0.12)", borderRadius: 8, padding: "2px 7px", whiteSpace: "nowrap" } }, "\u2713 Pr\u00f3bnik"),
             it && it.price != null && ce("div", { style: { fontSize: 14, fontWeight: 700, color: "var(--violet)", whiteSpace: "nowrap" } }, fmtPrice(it.price) + " z\u0142")
@@ -1473,7 +1437,7 @@ function ModalEquivalents(p) {
         })
       ),
       ce("button", { onClick: p.onClose,
-        style: btn({ marginTop: 18, width: "100%", padding: "12px 18px", background: "var(--bg2)", color: "var(--t2)", border: "1.5px solid var(--bd2)" }) }, "Zamknij")
+        style: Object.assign({}, S.btnSecondary, { marginTop: 18, width: "100%", padding: "12px 18px" }) }, "Zamknij")
     )
   );
 }
@@ -1490,14 +1454,7 @@ export function ScreenWarehouse(p) {
   ];
 
   return ce("div", { style: { padding: "0 4px" } },
-    ce("div", { style: { display: "flex", gap: 6, marginBottom: 20, borderBottom: "2px solid var(--bd2)", paddingBottom: 0 } },
-      tabs.map(function(t) {
-        var active = tab === t.id;
-        return ce("button", { key: t.id, onClick: function() { setTab(t.id); },
-          style: { padding: "10px 18px", border: "none", background: "none", cursor: "pointer", fontSize: 14, fontWeight: active ? 700 : 500, color: active ? "var(--violet-dark)" : "var(--t2)", borderBottom: active ? "3px solid var(--violet)" : "3px solid transparent", marginBottom: -2, transition: "all .15s" } },
-          t.icon + " " + t.label);
-      })
-    ),
+    ce(TabBar, { tabs: tabs, value: tab, onChange: setTab }),
     tab === "warehouse" ? ce(TabWarehouse, {})
       : tab === "catalog" ? ce(TabCatalog, {})
       : tab === "rails" ? ce(TabRails, {})

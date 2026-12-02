@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { sbApi, ksefApi } from '../lib/supabase.js';
+import { S } from './ui.jsx';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { InlineEdit, SELLER, hasBuiltinCatalog } from '../constants/data.js';
 import { syncReferralStatements, buildCommissionStatementHtml, DOC_PROWIZJA } from '../lib/referrals.js';
@@ -49,33 +50,13 @@ var STATUS_FILTER_OPTIONS = [
 ];
 
 // ── Style helpers ───────────────────────────────────────────────────────────
-var inp = {
-  padding:"9px 12px", fontSize:13, border:"1.5px solid var(--bd2)",
-  borderRadius:9, background:"var(--bg)", color:"var(--t1)",
-  boxSizing:"border-box", outline:"none", fontFamily:"inherit", width:"100%"
-};
-var inpSm = Object.assign({},inp,{padding:"7px 10px",fontSize:12});
-var label = {
-  fontSize:11, fontWeight:700, color:"var(--t3)", letterSpacing:"0.07em",
-  textTransform:"uppercase", marginBottom:4, display:"block"
-};
-var card = {
-  background:"var(--bg2)", border:"1px solid var(--bd2)",
-  borderRadius:14, padding:"16px 18px", marginBottom:12
-};
-var btnPrimary = {
-  border:"none", background:"var(--violet)", color:"var(--bg)",
-  borderRadius:9, padding:"9px 18px", fontSize:13,
-  cursor:"pointer", fontWeight:600, letterSpacing:"0.04em"
-};
-var btnSecondary = {
-  border:"1px solid var(--bd2)", background:"var(--bg)", color:"var(--t2)",
-  borderRadius:9, padding:"9px 14px", fontSize:13, cursor:"pointer", fontWeight:500
-};
-var btnDanger = {
-  border:"1px solid var(--red-border)", background:"var(--red-l)", color:"var(--red)",
-  borderRadius:9, padding:"9px 14px", fontSize:13, cursor:"pointer", fontWeight:500
-};
+var inp = S.input;
+var inpSm = Object.assign({}, S.input, S.inputSm);
+var label = S.label;
+var card = S.card;
+var btnPrimary = S.btnPrimary;
+var btnSecondary = S.btnSecondary;
+var btnDanger = S.btnDanger;
 
 // Kierunek faktury (sprzedaż/zakup) jest niezależny od typu dokumentu (vat/proforma/eko itd.) —
 // pozwala to na faktury kosztowe będące jednocześnie np. EKO lub proformą.

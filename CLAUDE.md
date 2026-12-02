@@ -8,3 +8,8 @@
 - Nie twórz pull requestów, chyba że użytkownik o to poprosi.
 - Zmiany w bazie dodawaj jako nową migrację w `supabase/migrations/` i napisz użytkownikowi,
   że trzeba ją uruchomić w Supabase.
+
+## Wygląd (UI)
+- Jedna spójna stylistyka w całej aplikacji — zasady i lista elementów w `docs/STYLE_GUIDE.md`.
+- Nowe ekrany/modale składaj z `src/components/ui.jsx` (`Btn`, `Pill`, `FilterMenu`, `Group`, `S.input` itd.)
+  zamiast lokalnych stylów; dotykając starego pliku, przepinaj jego lokalne style na `ui.jsx`.

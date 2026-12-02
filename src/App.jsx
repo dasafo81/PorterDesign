@@ -23,6 +23,7 @@ import { ProdCard, Chip, Chips, Fld, Section, FabPicker, MAIL_TEMPLATES, fillTem
 import { ScreenCRM, CRMKalendarz, CRM_STAGES, ORDER_STEPS, dealTotal, OWU_URL, OWU_NAME } from './components/ScreenCRM.jsx';
 import { gcalWaitReady, gcalGetToken, gcalHasValidToken } from './lib/gcal.js';
 import { loadSystemTemplate, HIDDEN_IN_COMPOSE, stripClosingGreeting } from './lib/mailTemplates.js';
+import { S } from './components/ui.jsx';
 const ce = React.createElement;
 
 // \u2500\u2500 Leniwe ekrany \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -3923,8 +3924,8 @@ export function ModalClientEmail(p){
   }
 
   var canSend=!!toEmail.trim()&&!!subject.trim()&&!!pdfB64&&!sending&&!sent;
-  var lbl={fontSize:11,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:6};
-  var inp={width:"100%",padding:"10px 12px",borderRadius:10,border:"1.5px solid var(--bd2)",background:"var(--bg)",color:"var(--t1)",fontSize:14,boxSizing:"border-box",outline:"none"};
+  var lbl=S.label;
+  var inp=S.input;
 
   return ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:9000,display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"}},
     ce("div",{style:{background:"var(--bg)",borderRadius:18,padding:"24px",width:"100%",maxWidth:640,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 8px 40px rgba(0,0,0,0.22)"}},

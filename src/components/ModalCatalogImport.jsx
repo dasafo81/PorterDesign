@@ -4,11 +4,12 @@ import {
   CATALOG_FIELDS, CATALOG_GROUPS, SERVICE_FIELDS, readTableFile, guessMapping,
   buildCatalogRows, buildServiceRows, planUpsert, normalizeInsert, templateCSV
 } from '../lib/catalogImport.js';
+import { S, btnCompat } from './ui.jsx';
 const ce = React.createElement;
 
-var inp = { fontSize: 13, border: "1.5px solid var(--bd2)", borderRadius: 9, background: "var(--bg)", color: "var(--t1)", padding: "8px 10px", width: "100%", boxSizing: "border-box", outline: "none" };
-var btn = function(extra) { return Object.assign({ border: "none", borderRadius: 10, cursor: "pointer", fontWeight: 700, fontSize: 13, padding: "10px 18px" }, extra); };
-var lbl = { fontSize: 11, fontWeight: 700, color: "var(--t3)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 };
+var inp = Object.assign({}, S.input, { fontSize: 13, padding: "8px 10px" });
+var btn = btnCompat;
+var lbl = S.label;
 
 function downloadTemplate(kind) {
   var blob = new Blob([templateCSV(kind)], { type: "text/csv;charset=utf-8" });

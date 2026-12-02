@@ -45,6 +45,7 @@ import { generateFabricOrderPDF, generateClientEmail,
 
   generateSewingOrderPDF, generateSewingOrderPDFFromRows
 } from '../lib/pdf.js';
+import { Group as Grp, OptRow, OptGrid, OptChip } from './ui.jsx';
 const ce = React.createElement;
 
 export function Chip(p){
@@ -59,32 +60,6 @@ export function Section(p){
       ce("span",{style:{fontSize:16,fontWeight:600,color:"var(--t1)",letterSpacing:"0.01em"}},p.title)
     ),
     p.children
-  );
-}
-
-// ── Układ paneli konfiguratora karniszy: grupy, wiersze opcji, kafelki ──
-export function Grp(p){
-  return ce("div",{style:{background:"var(--bg2)",border:"1px solid var(--bd3)",borderRadius:14,padding:"14px 16px 16px",marginBottom:12}},
-    ce("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:14}},
-      ce("span",{"aria-hidden":"true",style:{width:4,height:16,borderRadius:2,background:"var(--violet)",flexShrink:0}}),
-      ce("span",{style:{fontSize:13,fontWeight:700,color:"var(--t1)",letterSpacing:"0.07em",textTransform:"uppercase"}},p.title)
-    ),
-    ce("div",{style:{display:"flex",flexDirection:"column",gap:16}},React.Children.toArray(p.children))
-  );
-}
-export function OptRow(p){
-  return ce("div",null,
-    p.label?ce("div",{style:{fontSize:12,color:"var(--t2)",fontWeight:600,letterSpacing:"0.06em",textTransform:"uppercase",marginBottom:8}},p.label):null,
-    React.Children.toArray(p.children)
-  );
-}
-export function OptGrid(p){
-  return ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax("+(p.min||190)+"px,1fr))",gap:8}},p.children);
-}
-export function OptChip(p){
-  return ce("button",{type:"button","aria-pressed":!!p.active,onClick:p.onClick,style:{padding:"9px 12px",borderRadius:11,border:"none",background:"var(--bg)",boxShadow:p.active?"var(--nm-in)":"var(--nm-out-sm)",color:p.active?"var(--violet-dark)":"var(--t1)",cursor:"pointer",textAlign:"left",width:"100%",minHeight:52,boxSizing:"border-box",display:"flex",flexDirection:"column",justifyContent:"center",transition:"box-shadow .15s,color .15s"}},
-    ce("span",{style:{fontSize:14,fontWeight:p.active?700:500,lineHeight:1.25}},p.label),
-    p.sub?ce("span",{style:{fontSize:12,marginTop:2,fontWeight:500,color:p.active?"var(--violet-dark)":"var(--t3)"}},p.sub):null
   );
 }
 
