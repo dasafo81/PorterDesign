@@ -51,7 +51,9 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
 - **Wiersze listy:** siatka o stałych kolumnach, kolorowy pasek z lewej = stan, akcje po prawej.
 
 ## Stan wdrożenia
-- ✅ ui.jsx, konfigurator karniszy elektrycznych (Premium, Somfy), Magazyn → Stan i Katalog,
-  menu boczne, wspólne `S.*` w Fakturach, Kontrahentach, imporcie katalogu, modalu e-mail w App.
-- ⏳ Do przepięcia na `Btn` / `Pill` / `FilterMenu`: CRM, Poczta, Zadania, Admin, pozostałe panele
-  ProdCard (Prestige, Shuttle, klasyczny karnisz, zasłony, rolety), Szyny KS, Cenniki, modale.
+- ✅ ui.jsx; **wszystkie panele wycen** (ProdCard): zasłony/firany, żaluzje, rolety rzymskie i Shadow, karnisze
+  (Premium, Somfy, klasyczny, Prestige, Shuttle, dekoracyjny), szyna KS, plisa, tapeta, „inne”/poduszki;
+  Magazyn → Stan i Katalog; menu boczne; wspólne `S.*` w Fakturach, Kontrahentach, imporcie katalogu, modalu e-mail.
+- W ProdCard: `Section` = `Group`, a przyciski wyboru używają `togSt()` / `<Chip>` / `<OptChip>` (bez ciemnych wypełnień).
+- ⏳ Do przepięcia na `Btn` / `Pill` / `FilterMenu`: CRM, Poczta, Zadania, Admin, Szyny KS i Cenniki (zakładki Magazynu),
+  pozostałe modale (pomieszczenie, szycie, klient).

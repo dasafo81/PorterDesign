@@ -48,19 +48,18 @@ import { generateFabricOrderPDF, generateClientEmail,
 import { Group as Grp, OptRow, OptGrid, OptChip, QtyRow, QtyGrid } from './ui.jsx';
 const ce = React.createElement;
 
+// Wspólny styl przycisku wyboru (wciśnięty = aktywny) — spójny z <Chip> i ui.jsx
+function togSt(active,o){
+  return Object.assign({padding:"9px 16px",borderRadius:11,border:"none",background:"var(--bg)",boxShadow:active?"var(--nm-in)":"var(--nm-out-sm)",color:active?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:active?700:500,cursor:"pointer",transition:"box-shadow .15s,color .15s",minHeight:40,fontFamily:"inherit"},o);
+}
+var LBL12={fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",marginBottom:8,display:"block"};
 export function Chip(p){
   return ce("button",{onClick:p.onClick,style:{padding:"7px 14px",borderRadius:11,border:"none",background:"var(--bg)",boxShadow:p.active?"var(--nm-in)":"var(--nm-out-sm)",color:p.active?"var(--violet-dark)":"var(--t1)",fontSize:14,cursor:"pointer",marginBottom:0,transition:"box-shadow .15s,color .15s",minHeight:40,fontWeight:p.active?700:500,width:p.fill?"100%":undefined,boxSizing:"border-box"}},p.label);
 }
 export function Chips(p){return ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:2}},p.items.filter(Boolean));}
 export function Fld(p){return ce("div",{style:{display:"flex",flexDirection:"column",gap:5,marginBottom:p.noMb?0:2}},ce("label",{style:{fontSize:11,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase"}},(p.label||"").toUpperCase()),p.children);}
 export function Section(p){
-  return ce("div",{style:{borderTop:"1px solid var(--bd3)",paddingTop:14,marginTop:14}},
-    ce("div",{style:{display:"flex",alignItems:"center",gap:10,marginBottom:10}},
-      ce("div",{style:{width:26,height:26,borderRadius:13,background:"var(--t1)",color:"var(--bg)",fontSize:12,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}},p.num),
-      ce("span",{style:{fontSize:16,fontWeight:600,color:"var(--t1)",letterSpacing:"0.01em"}},p.title)
-    ),
-    p.children
-  );
+  return ce(Grp,{title:p.title},p.children);
 }
 
 export function FabPicker(p){
@@ -833,7 +832,7 @@ export function ProdCard(p){
             },
             style:{
               padding:"0 0 6px",borderRadius:12,
-              border:"2px solid "+(isActive?"var(--violet)":"var(--bd2)"),
+              border:"none",boxShadow:isActive?"var(--nm-in)":"var(--nm-out-sm)",
               background:"var(--bg)",
               cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",
               gap:0,overflow:"hidden",transition:"all .18s"
@@ -875,7 +874,7 @@ export function ProdCard(p){
               onClick:function(){sc("foldType",ft.key);},
               style:{
                 padding:"0 0 6px",borderRadius:12,
-                border:"2px solid "+(isActive?"var(--violet)":"var(--bd2)"),
+                border:"none",boxShadow:isActive?"var(--nm-in)":"var(--nm-out-sm)",
                 background:"var(--bg)",
                 cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",
                 gap:0,overflow:"hidden",transition:"all .18s"
@@ -926,7 +925,7 @@ export function ProdCard(p){
             if(opt.key==="unequal"&&totalW>0&&!c.leftW){newC=mg(newC,{leftW:Math.floor(totalW/2),rightW:Math.ceil(totalW/2)});}
             p.onChange(mg(prod,{c:newC}));
           },
-          style:{padding:"4px 10px",borderRadius:12,border:"2px solid "+(isA?"var(--violet)":"var(--bd2)"),background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t2)",fontSize:12,fontWeight:isA?600:400,cursor:"pointer",display:"flex",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:10,transition:"all .18s"}
+          style:{padding:"4px 10px",borderRadius:12,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t2)",fontSize:12,fontWeight:isA?600:400,cursor:"pointer",display:"flex",flexDirection:"row",justifyContent:"center",alignItems:"center",gap:10,transition:"all .18s"}
         },
           ce("div",{dangerouslySetInnerHTML:{__html:svgMap[opt.key]},style:{borderRadius:6,overflow:"hidden",lineHeight:0}}),
           ce("span",{style:{lineHeight:1.3,textAlign:"center"}},opt.label)
@@ -1059,7 +1058,7 @@ export function ProdCard(p){
       ce("div",{style:{display:"flex",gap:8}},
         [6,8].map(function(gap){
           var isA=c.glideGap===gap||(!c.glideGap&&gap===8);
-          return ce("button",{key:gap,onClick:function(){sc("glideGap",gap);},style:{padding:"9px 18px",borderRadius:10,border:"2px solid "+(isA?"var(--violet)":"var(--bd2)"),background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:isA?700:400,cursor:"pointer",display:"flex",alignItems:"center",gap:6,transition:"all .18s"}},
+          return ce("button",{key:gap,onClick:function(){sc("glideGap",gap);},style:{padding:"9px 18px",borderRadius:10,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:isA?700:400,cursor:"pointer",display:"flex",alignItems:"center",gap:6,transition:"all .18s"}},
             isA?ce("span",{style:{fontSize:16}},"✓"):"",
             gap+" cm"
           );
@@ -1074,7 +1073,7 @@ export function ProdCard(p){
       ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:10}},
         [{key:"single",label:"Pojedynczy"},{key:"double",label:"Podw\xf3jny"},{key:"overlock",label:"Overlock"},{key:"tape",label:"O\u0142owianka"},{key:"pasmanteria",label:"Pasmanteria"}].map(function(bt){
           var isA=bottomType===bt.key;
-          return ce("button",{key:bt.key,onClick:function(){sc("bottomType",bt.key);},style:{padding:"10px 8px",borderRadius:10,border:"2px solid "+(isA?"var(--violet)":"var(--bd2)"),background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",textAlign:"center",transition:"all .18s"}},
+          return ce("button",{key:bt.key,onClick:function(){sc("bottomType",bt.key);},style:{padding:"10px 8px",borderRadius:10,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",color:isA?"var(--violet-dark)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",textAlign:"center",transition:"all .18s"}},
             isA?"\u2713 "+bt.label:bt.label
           );
         })
@@ -1165,15 +1164,15 @@ export function ProdCard(p){
 
       // SEKCJA 2: Model zasłony
       ce(Section,{num:"2",title:"Model"},
-        modelSelector,
-        foldTypeSelector
+        ce(OptRow,{label:"Model zasłony"},modelSelector),
+        foldTypeSelector?ce(OptRow,{label:"Rodzaj fałdy"},foldTypeSelector):null
       ),
 
       // SEKCJA 3: Podział + szczegóły (zależne od modelu)
       model?ce(Section,{num:"3",title:"Szczeg\xf3\u0142y"},
         ce("div",{style:{marginBottom:6}},
           ce("div",{style:{fontSize:12,color:"var(--t3)",marginBottom:6,fontStyle:"italic"}},"(Je\u015bli wybierzesz nier\xf3wn\u0105 par\u0119, zmotoryzowane szyny nie b\u0119d\u0105 dost\u0119pne)"),
-          splitSelector,
+          ce(OptRow,{label:"Podział / komplet"},splitSelector),
           splitFields,
           heightDiff
         ),
@@ -1199,7 +1198,7 @@ export function ProdCard(p){
           ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,maxWidth:560}},
             ["Smok","O\u0142\xf3wek","Plisa","Ta\u015bma Wave"].map(function(typ){
               var isA=c.typMarszczenia===typ||(typ==="Smok"&&!c.typMarszczenia);
-              return ce("button",{key:typ,onClick:function(){sc("typMarszczenia",typ);},style:{padding:"10px 8px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:13,fontWeight:isA?600:400,cursor:"pointer",textAlign:"center",transition:"all .18s"}},
+              return ce("button",{key:typ,onClick:function(){sc("typMarszczenia",typ);},style:togSt(isA,{textAlign:"center"})},
                 isA?"\u2713 "+typ:typ
               );
             })
@@ -1225,17 +1224,19 @@ export function ProdCard(p){
     var curJt=c.jt||"al25";
     var curMat=curJt.startsWith("al")?"al":curJt.startsWith("ba")?"ba":curJt.startsWith("ab")?"ab":curJt.startsWith("pw")?"pw":"bs";
     form=ce(Fragment,null,
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
+      ce(Grp,{title:"Wymiary"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
         ce(Fld,{label:"SZEROKO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.wCm||"",onChange:function(ev){sp("wCm",ev.target.value);},placeholder:"np. 120",style:IST})),
         ce(Fld,{label:"D\u0141UGO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.lCm||"",onChange:function(ev){sp("lCm",ev.target.value);},placeholder:"np. 160",style:IST}))
-      ),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
+,
         ce(Fld,{label:"WYSOKO\u015a\u0106 NADPRO\u017bA (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.nadprozeCm||"",onChange:function(ev){sp("nadprozeCm",ev.target.value);},placeholder:"np. 15",style:IST})),
         ce(Fld,{label:"KOLOR RAMY OKIENNEJ"},ce("input",{type:"text",value:c.ramaKolor==null?"Bia\u0142y":c.ramaKolor,onChange:function(ev){sc("ramaKolor",ev.target.value);},placeholder:"np. bia\u0142y, antracyt",style:IST}))
+      )
       ),
+      ce(Grp,{title:"Materiał i kolor"},
       ce("div",{style:{marginBottom:10}},
-        ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},"MATERIA\u0141"),
-        ce("div",{style:{display:"flex",gap:8}},
+        ce("div",{style:LBL12},"MATERIA\u0141"),
+        ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(140px,1fr))",gap:10}},
           jzMaterials.map(function(mat){
             var isActive=curMat===mat.key;
             return ce("div",{
@@ -1244,18 +1245,18 @@ export function ProdCard(p){
               style:{
                 display:"flex",flexDirection:"column",alignItems:"center",gap:5,
                 padding:"8px 10px",borderRadius:10,cursor:"pointer",flex:1,
-                border:isActive?"2px solid var(--t1)":"2px solid var(--bd2)",
-                background:isActive?"var(--grl)":"var(--bg)",
+                border:"none",boxShadow:isActive?"var(--nm-in)":"var(--nm-out-sm)",
+                background:"var(--bg)",
                 transition:"all .15s"
               }},
-              ce("img",{src:mat.img,style:{width:120,height:120,objectFit:"cover",borderRadius:8}}),
-              ce("div",{style:{fontSize:11,fontWeight:600,color:isActive?"var(--t1)":"var(--t2)",textAlign:"center"}},mat.label)
+              ce("img",{src:mat.img,style:{width:"100%",height:110,objectFit:"cover",borderRadius:8}}),
+              ce("div",{style:{fontSize:13,fontWeight:isActive?700:600,color:isActive?"var(--violet-dark)":"var(--t1)",textAlign:"center"}},mat.label)
             );
           })
         )
       ),
       ce("div",{style:{marginBottom:10}},
-        ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},"GRUBO\u015a\u0106 LAMELI"),
+        ce("div",{style:LBL12},"GRUBO\u015a\u0106 LAMELI"),
         ce(Chips,{items:jzMaterials.find(function(m){return m.key===curMat;}).sizes.map(function(sv){
           return ce(Chip,{key:sv,label:jzSizeLabels[sv],active:curJt===sv,onClick:function(){sc("jt",sv);}});
         })})
@@ -1265,7 +1266,7 @@ export function ProdCard(p){
         if(!jzColorList)return null;
         var jzColorTitle=curJt==="al25"?"KOLOR (ALUMINIUM 25MM)":curMat==="al"?"KOLOR (SUNSET)":"KOLOR";
         return ce("div",{style:{marginBottom:10}},
-          ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},jzColorTitle),
+          ce("div",{style:LBL12},jzColorTitle),
           ce("select",{
             value:c.jzColor||"",
             onChange:function(ev){sc("jzColor",ev.target.value||null);},
@@ -1290,7 +1291,7 @@ export function ProdCard(p){
         var tasOptions=JZ_TASIEMKA_COLORS.filter(function(col){return col[tGroup];});
         if(!tasOptions.length)return null;
         return ce("div",{style:{marginTop:10}},
-          ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},"KOLOR TASIEMKI"),
+          ce("div",{style:LBL12},"KOLOR TASIEMKI"),
           ce("select",{
             value:c.tasiemkaColor||"",
             onChange:function(ev){sc("tasiemkaColor",ev.target.value||null);},
@@ -1304,7 +1305,9 @@ export function ProdCard(p){
           (!par.wCm||par.wCm<60)?ce("div",{style:{fontSize:12,color:"var(--red)",marginTop:4}},"\u26a0\ufe0f Tasiemka niedost\u0119pna dla szer. < 60 cm."):null
         );
       })(),
-      ce("div",{style:{marginTop:8}},
+      ),
+      ce(Grp,{title:"Montaż i osprzęt"},
+      ce("div",null,
         ce(Chips,{items:[
           ce(Chip,{key:"bi",label:"Monta\u017c bezinwazyjny",active:c.bezinw==="tak",onClick:function(){tc("bezinw");}}),
           ce(Chip,{key:"wsz",label:"Monta\u017c w szybie",active:c.wszybie==="tak",onClick:function(){tc("wszybie");}})
@@ -1324,7 +1327,7 @@ export function ProdCard(p){
             ]})
           ),
           ce("div",{style:{marginTop:10}},
-            ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},"KOLOR DZWONKA"),
+            ce("div",{style:LBL12},"KOLOR DZWONKA"),
             ce("select",{
               value:c.dzwonkiKolor||"",
               onChange:function(ev){sc("dzwonkiKolor",ev.target.value||null);},
@@ -1342,14 +1345,10 @@ export function ProdCard(p){
       (function(){
         function sideRow(label,field){
           var cur=c[field]||"Prawo";
-          return ce("div",{key:field,style:{marginTop:16}},
-            ce("label",{style:{fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:12}},label),
-            ce("div",{style:{display:"flex",gap:10}},
+          return ce(OptRow,{key:field,label:label},
+            ce("div",{style:{display:"flex",gap:8}},
               ["Lewo","Prawo"].map(function(str){
-                var isA=cur===str;
-                return ce("button",{key:str,onClick:function(){sc(field,str);},style:{padding:"14px 28px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
-                  isA?"\u2713 "+str:str
-                );
+                return ce(Chip,{key:str,label:str,active:cur===str,onClick:function(){sc(field,str);}});
               })
             )
           );
@@ -1359,9 +1358,9 @@ export function ProdCard(p){
           sideRow("HAMULEC","jzHamulec")
         );
       })(),
-      // ── TRYB STEROWANIA ─────────────────────────────────────────────
-      ce("div",{style:{marginTop:16}},
-        ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:6}},"STEROWANIE"),
+      ),
+      ce(Grp,{title:"Sterowanie"},
+      ce("div",null,
         ce(Chips,{items:[
           ce(Chip,{key:"m",label:"\ud83d\udd27 Manual",active:!c.jzMode||c.jzMode==="manual",onClick:function(){p.onChange(mg(prod,{c:mg(c,{jzMode:"manual",jzMotorId:null,jzRemoteId:null})}));}}),
           ce(Chip,{key:"a",label:"\u26a1 Automatyka",active:c.jzMode==="auto",onClick:function(){sc("jzMode","auto");}})
@@ -1375,7 +1374,7 @@ export function ProdCard(p){
         var selRemote=JZALUZJA_REMOTES.find(function(r){return r.id===c.jzRemoteId;})||null;
         return ce("div",{style:{marginTop:12,display:"flex",flexDirection:"column",gap:12}},
           ce("div",null,
-            ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:4}},
+            ce("div",{style:LBL12},
               "SILNIK"+(wMm?" (filtrowane dla szer. "+wMm+"mm)":"")
             ),
             ce("select",{
@@ -1404,7 +1403,7 @@ export function ProdCard(p){
             ):null
           ),
           ce("div",null,
-            ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:4}},"PILOT / AKCESORIA (opcjonalnie)"),
+            ce("div",{style:LBL12},"PILOT / AKCESORIA (opcjonalnie)"),
             ce("select",{
               value:c.jzRemoteId||"",
               onChange:function(ev){sc("jzRemoteId",ev.target.value||null);},
@@ -1423,6 +1422,7 @@ export function ProdCard(p){
           )
         );
       })():null
+      )
     );
   }else if(prod.type==="roleta"){
 
@@ -1451,7 +1451,7 @@ export function ProdCard(p){
             if(m.key!=="duo" && rSystem==="polautomatyczny") newSys=null;
             p.onChange(mg(prod,{c:mg(c,{rModel:m.key,rSystem:newSys})}));
           },
-          style:{padding:"0 0 6px",borderRadius:12,border:"2px solid "+(isA?"var(--violet)":"var(--bd2)"),background:"var(--bg)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:0,overflow:"hidden",transition:"all .18s"}
+          style:{padding:"0 0 6px",borderRadius:12,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:0,overflow:"hidden",transition:"all .18s"}
         },
           ce("div",{style:{position:"relative",width:"100%",lineHeight:0}},
             ce("img",{src:m.imgSrc,alt:m.label,style:{width:"100%",height:"56px",objectFit:"cover",objectPosition:"top",display:"block",borderRadius:"10px 10px 0 0",filter:"brightness(1.3) saturate(.7) contrast(.82)"}}),
@@ -1477,7 +1477,7 @@ export function ProdCard(p){
       ce("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
         systemOpts.map(function(s){
           var isA=rSystem===s.key;
-          return ce("button",{key:s.key,onClick:function(){sc("rSystem",s.key);},style:{padding:"14px 22px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+          return ce("button",{key:s.key,onClick:function(){sc("rSystem",s.key);},style:togSt(isA)},
             isA?"✓ "+s.label:s.label
           );
         })
@@ -1517,7 +1517,7 @@ export function ProdCard(p){
             return ce("button",{
               key:lk.key,
               onClick:function(){sc("lancuszek",lk.key);},
-              style:{padding:"0 0 10px",borderRadius:12,border:"2px solid "+(isA?"var(--violet)":"var(--bd2)"),background:"var(--bg)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:0,overflow:"hidden",transition:"all .18s"}
+              style:{padding:"0 0 10px",borderRadius:12,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",background:"var(--bg)",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:0,overflow:"hidden",transition:"all .18s"}
             },
               ce("div",{style:{position:"relative",width:"100%",lineHeight:0}},
                 ce("img",{src:lk.imgSrc,alt:lk.label,style:{width:"100%",height:"80px",objectFit:"cover",objectPosition:"top",display:"block",borderRadius:"10px 10px 0 0",filter:"brightness(1.3) saturate(.7) contrast(.82)"}}),
@@ -1538,7 +1538,7 @@ export function ProdCard(p){
               return ce("button",{
                 key:mk.key,
                 onClick:function(){sc("kolorLancuszka",mk.key);},
-                style:{padding:"8px 16px",borderRadius:8,border:"2px solid "+(isAK?"var(--t1)":"var(--bd2)"),background:isAK?"var(--t1)":"var(--bg)",color:isAK?"var(--bg)":"var(--t1)",fontSize:13,fontWeight:isAK?600:400,cursor:"pointer",transition:"all .18s"}
+                style:togSt(isAK)
               },isAK?"\u2713 "+mk.label:mk.label);
             })
           )
@@ -1552,7 +1552,7 @@ export function ProdCard(p){
         ce("div",{style:{display:"flex",gap:10}},
           ["Lewo","Prawo"].map(function(str){
             var isA=c.stronaObslugi===str||(str==="Lewo"&&!c.stronaObslugi);
-            return ce("button",{key:str,onClick:function(){sc("stronaObslugi",str);},style:{padding:"14px 28px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+            return ce("button",{key:str,onClick:function(){sc("stronaObslugi",str);},style:togSt(isA)},
               isA?"\u2713 "+str:str
             );
           })
@@ -1575,7 +1575,7 @@ export function ProdCard(p){
         ce("div",{style:{display:"flex",gap:10}},
           ["Lewo","Prawo"].map(function(str){
             var isA=c.stronaSilnika===str||(str==="Lewo"&&!c.stronaSilnika);
-            return ce("button",{key:str,onClick:function(){sc("stronaSilnika",str);},style:{padding:"14px 28px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+            return ce("button",{key:str,onClick:function(){sc("stronaSilnika",str);},style:togSt(isA)},
               isA?"✓ "+str:str
             );
           })
@@ -1590,7 +1590,7 @@ export function ProdCard(p){
             var isA=rrzBrand===br.key;
             return ce("button",{key:br.key,
               onClick:function(){p.onChange(mg(prod,{c:mg(c,{rrzBrand:br.key,rrzModel:null,rrzAcc:[]})}));},
-              style:{padding:"14px 22px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+              style:togSt(isA)},
               isA?"✓ "+br.label:br.label
             );
           })
@@ -1713,7 +1713,7 @@ export function ProdCard(p){
           ce("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
             ROLETA_MODELS.filter(function(m){return m.key!=="duo";}).map(function(m){
               var isA=c.rDuoModel===m.key;
-              return ce("button",{key:m.key,onClick:function(){sc("rDuoModel",m.key);},style:{padding:"14px 22px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+              return ce("button",{key:m.key,onClick:function(){sc("rDuoModel",m.key);},style:togSt(isA)},
                 isA?"\u2713 "+m.label:m.label
               );
             })
@@ -1737,14 +1737,15 @@ export function ProdCard(p){
     }else if(prod.type==="shadow"){
     // ── ROLETA SHADOW FORM ───────────────────────────────────────────
     var rsRmForm=ce(Fragment,null,
-      // Wymiary
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
+      ce(Grp,{title:"Wymiary"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
         ce(Fld,{label:"X \u2014 SZEROKO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.wCm||"",onChange:function(ev){sp("wCm",ev.target.value);},placeholder:"np. 120",style:IST})),
         ce(Fld,{label:"Y \u2014 WYSOKO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.hCm||"",onChange:function(ev){sp("hCm",ev.target.value);},placeholder:"np. 160",style:IST}))
       ),
-      ce("div",{style:{fontSize:12,color:"var(--t3)",marginBottom:10}},"X = szeroko\u015b\u0107 tkaniny + uchwyty (uchwyty maj\u0105 4,4 cm). Y = wysoko\u015b\u0107 wn\u0119ki + h nadproża."),
-      // Kolor tkaniny i osprzętu
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
+      ce("div",{style:{fontSize:12,color:"var(--t2)"}},"X = szeroko\u015b\u0107 tkaniny + uchwyty (uchwyty maj\u0105 4,4 cm). Y = wysoko\u015b\u0107 wn\u0119ki + h nadproża.")
+      ),
+      ce(Grp,{title:"Kolory i grupa cenowa"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}},
         ce(Fld,{label:"KOLOR TKANINY"},ce("input",{type:"text",value:c.sKolorTkaniny||"",onChange:function(ev){sc("sKolorTkaniny",ev.target.value);},placeholder:"np. beż / kod",style:IST})),
         ce(Fld,{label:"KOLOR OSPRZ\u0118TU (uchwyty + obci\u0105\u017cnik)"},
           ce("select",{value:c.sKolorOsprzetu||"",onChange:function(ev){sc("sKolorOsprzetu",ev.target.value||null);},style:Object.assign({},IST,{width:"100%"})},
@@ -1758,20 +1759,19 @@ export function ProdCard(p){
         ce("div",{style:{display:"flex",gap:8}},
           ["B","C","D","E"].map(function(g){
             var isA=(c.sgrup||"C")===g;
-            return ce("button",{key:g,onClick:function(){sc("sgrup",g);},style:{flex:1,padding:"12px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?700:400,cursor:"pointer"}},isA?"\u2713 "+g:g);
+            return ce("button",{key:g,onClick:function(){sc("sgrup",g);},style:togSt(isA,{flex:1})},isA?"\u2713 "+g:g);
           })
         )
       ),
-      // Profil montażowy
-      ce("div",{style:{marginTop:12}},
-        ce("label",{style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:15,color:"var(--t1)"}},
-          ce("input",{type:"checkbox",checked:c.sprofil==="tak",onChange:function(ev){sc("sprofil",ev.target.checked?"tak":null);}}),
-          "Profil monta\u017cowy (dop\u0142ata wg szeroko\u015bci)"
-        )
+      ),
+      ce(Grp,{title:"Osprzęt"},
+      ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
+        toggleChip("Profil montażowy (dopłata wg szerokości)",c.sprofil==="tak",function(){sc("sprofil",c.sprofil==="tak"?null:"tak");}),
+        toggleChip("Ozdobny obciążnik łańcuszka +15,90 zł/szt",c.slanc==="tak",function(){sc("slanc",c.slanc==="tak"?null:"tak");})
       ),
       // Obciążnik — karty z obrazkami
       ce(Fld,{label:"OBCI\u0104\u017bNIK"},
-        ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}},
+        ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:8}},
           [
             {k:"A", l:"Typ A", img:RS_IMG.obcA},
             {k:"B", l:"Typ B", img:RS_IMG.obcB},
@@ -1780,9 +1780,9 @@ export function ProdCard(p){
           ].map(function(o){
             var isA=c.sobcTyp===o.k;
             return ce("button",{key:o.k,onClick:function(){sc("sobcTyp",isA?null:o.k);},
-              style:{padding:0,borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),
-                background:isA?"var(--bg2)":"var(--bg)",cursor:"pointer",overflow:"hidden",
-                display:"flex",flexDirection:"column",alignItems:"center",transition:"border-color .15s"}},
+              style:{padding:0,borderRadius:12,border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",
+                background:"var(--bg)",cursor:"pointer",overflow:"hidden",
+                display:"flex",flexDirection:"column",alignItems:"center",transition:"box-shadow .15s"}},
               ce("div",{style:{width:"100%",height:90,background:"#fff",display:"flex",alignItems:"center",justifyContent:"center",borderRadius:"8px 8px 0 0",overflow:"hidden"}},
                 ce("img",{src:o.img,alt:o.l,style:{maxWidth:"100%",maxHeight:86,objectFit:"contain",display:"block"}})
               ),
@@ -1798,7 +1798,7 @@ export function ProdCard(p){
         ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
           [{k:"oval",l:"Oval 27,56 z\u0142"},{k:"kwadro",l:"Kwadro 33,92 z\u0142"},{k:"cube",l:"Cube 38,16 z\u0142"}].map(function(o){
             var isA=c.smask===o.k;
-            return ce("button",{key:o.k,onClick:function(){p.onChange(mg(prod,{c:mg(c,isA?{smask:null,smaskKolor:null}:{smask:o.k})}));},style:{padding:"10px 16px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:13,fontWeight:isA?600:400,cursor:"pointer"}},isA?"\u2713 "+o.l:o.l);
+            return ce("button",{key:o.k,onClick:function(){p.onChange(mg(prod,{c:mg(c,isA?{smask:null,smaskKolor:null}:{smask:o.k})}));},style:togSt(isA)},isA?"\u2713 "+o.l:o.l);
           })
         )
       ),
@@ -1808,23 +1808,17 @@ export function ProdCard(p){
             var isA=(c.smaskKolor||"bialy")===col.k;
             return ce("button",{key:col.k,onClick:function(){sc("smaskKolor",col.k);},
               style:{display:"flex",alignItems:"center",gap:8,padding:"8px 14px",borderRadius:10,
-                border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),
-                background:isA?"var(--bg2)":"var(--bg)",
-                cursor:"pointer",fontSize:13,fontWeight:isA?600:400,color:"var(--t1)"}},
+                border:"none",boxShadow:isA?"var(--nm-in)":"var(--nm-out-sm)",
+                background:"var(--bg)",
+                cursor:"pointer",fontSize:13,fontWeight:isA?700:500,color:isA?"var(--violet-dark)":"var(--t1)"}},
               ce("span",{style:{width:18,height:18,borderRadius:"50%",background:col.hex,border:"1.5px solid "+col.border,display:"inline-block",flexShrink:0}}),
               isA?"\u2713 "+col.l:col.l
             );
           })
         )
       ):null,
-      // Dopłaty stałe (zestaw żyłkowy usunięty z oferty; stare wyceny z c.szylko liczą się dalej w calc)
-      ce("div",{style:{marginTop:4,display:"flex",flexDirection:"column",gap:8}},
-        ce("label",{style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:14,color:"var(--t1)"}},
-          ce("input",{type:"checkbox",checked:c.slanc==="tak",onChange:function(ev){sc("slanc",ev.target.checked?"tak":null);}}),
-          "Ozdobny obci\u0105\u017cnik \u0142a\u0144cuszka +15,90 z\u0142/szt"
-        )
       ),
-      // Napęd
+      ce(Grp,{title:"Napęd i sterowanie"},
       ce(Fld,{label:"NAP\u0118D (opcjonalnie)"},
         ce("select",{value:c.smotor||"",onChange:function(ev){sc("smotor",ev.target.value||null);},style:Object.assign({},IST,{width:"100%"})},
           ce("option",{value:""},"-- Manualny / brak nap\u0119du --"),
@@ -1842,11 +1836,11 @@ export function ProdCard(p){
       ),
       // Pilot i centralka — niezależne checkboxy (tylko gdy wybrany napęd)
       c.smotor?ce("div",{style:{display:"flex",flexDirection:"column",gap:10,marginTop:4}},
-        ce("div",{style:{fontSize:10,fontWeight:600,color:"var(--t3)",letterSpacing:"0.08em",marginBottom:2}},"PILOT / CENTRALKA (opcjonalnie)"),
+        ce("div",{style:LBL12},"PILOT / CENTRALKA (opcjonalnie)"),
         ce("div",{style:{display:"flex",flexDirection:"column",gap:6}},
           [{id:"ac12701",label:"Pilot 1-kan. AC-127-01",price:162},{id:"ac52001",label:"Centralka Smart Home AC-520-01",price:405},{id:"ac52601",label:"Centralka Smart Home ZigBee AC-526-01",price:385}].map(function(r){
             var checked=(c.sremotes||[]).indexOf(r.id)>=0;
-            return ce("label",{key:r.id,style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:13,color:"var(--t1)",padding:"8px 12px",borderRadius:8,border:"1px solid "+(checked?"var(--t1)":"var(--bd2)"),background:checked?"var(--bg2)":"var(--bg)"}},
+            return ce("label",{key:r.id,style:{display:"flex",alignItems:"center",gap:10,cursor:"pointer",fontSize:13,color:"var(--t1)",padding:"8px 12px",borderRadius:8,border:"1px solid "+(checked?"var(--violet-border)":"var(--bd3)"),background:checked?"var(--violet-l)":"var(--bg)"}},
               ce("input",{type:"checkbox",checked:checked,onChange:function(){
                 var cur=c.sremotes||[];
                 var next=checked?cur.filter(function(x){return x!==r.id;}):cur.concat([r.id]);
@@ -1865,7 +1859,7 @@ export function ProdCard(p){
             ce("div",{style:{display:"flex",gap:10}},
               ["Lewo","Prawo"].map(function(str){
                 var isA=(c.sstronaSilnika||"Lewo")===str;
-                return ce("button",{key:str,onClick:function(){sc("sstronaSilnika",str);},style:{flex:1,padding:"14px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+                return ce("button",{key:str,onClick:function(){sc("sstronaSilnika",str);},style:togSt(isA,{flex:1})},
                   isA?"\u2713 "+str:str
                 );
               })
@@ -1876,14 +1870,15 @@ export function ProdCard(p){
             ce("div",{style:{display:"flex",gap:10}},
               ["Lewo","Prawo"].map(function(str){
                 var isA=(c.sstronaObslugi||"Lewo")===str;
-                return ce("button",{key:str,onClick:function(){sc("sstronaObslugi",str);},style:{flex:1,padding:"14px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?600:400,cursor:"pointer",transition:"all .18s"}},
+                return ce("button",{key:str,onClick:function(){sc("sstronaObslugi",str);},style:togSt(isA,{flex:1})},
                   isA?"\u2713 "+str:str
                 );
               })
             )
           ),
+      ),
       // ── SCHEMATY TECHNICZNE ──────────────────────────────────────
-      ce("div",{style:{marginTop:8,borderRadius:10,border:"1px solid var(--bd2)",overflow:"hidden"}},
+      ce("div",{style:{marginBottom:12,borderRadius:14,border:"1px solid var(--bd2)",overflow:"hidden"}},
         ce("button",{
           onClick:function(){sc("sSchemat",c.sSchemat==="open"?null:"open");},
           style:{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",
@@ -1930,22 +1925,25 @@ export function ProdCard(p){
       )
     );
     var rsUni=c.sModel==="uni";
-    var rsModelSel=ce(Fld,{label:"MODEL"},
+    var rsModelSel=ce(Grp,{title:"Model"},ce(Fld,{label:"Wariant"},
       ce("div",{style:{display:"flex",gap:8}},
         [{k:"rm",l:"Shadow RM"},{k:"uni",l:"Shadow UNI"}].map(function(o){
           var isA=(o.k==="uni")===rsUni;
-          return ce("button",{key:o.k,onClick:function(){sc("sModel",o.k==="uni"?"uni":null);},style:{flex:1,padding:"12px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?700:400,cursor:"pointer"}},isA?"\u2713 "+o.l:o.l);
+          return ce("button",{key:o.k,onClick:function(){sc("sModel",o.k==="uni"?"uni":null);},style:togSt(isA,{flex:1})},isA?"\u2713 "+o.l:o.l);
         })
-      )
+      ))
     );
     var rsUniForm=ce(Fragment,null,
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:10}},
+      ce(Grp,{title:"Wymiary"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
         ce(Fld,{label:"A \u2014 SZEROKO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.wCm||"",onChange:function(ev){sp("wCm",ev.target.value);},placeholder:"np. 80",style:IST})),
         ce(Fld,{label:"B \u2014 WYSOKO\u015a\u0106 (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.hCm||"",onChange:function(ev){sp("hCm",ev.target.value);},placeholder:"np. 120",style:IST})),
         ce(Fld,{label:"C \u2014 SZER. LISTWY (cm)"},ce("input",{type:"text",inputMode:"decimal",value:c.sListwa||"",onChange:function(ev){sc("sListwa",ev.target.value);},placeholder:"np. 2,5",style:IST}))
       ),
-      ce("div",{style:{fontSize:12,color:"var(--t3)",marginBottom:10}},"A, B = szeroko\u015b\u0107 i wysoko\u015b\u0107 pomi\u0119dzy krawędziami listwy przyszybowej. C = szeroko\u015b\u0107 listwy przyszybowej. Cennik UNI: maks. 140\xd7230 cm."),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:10}},
+      ce("div",{style:{fontSize:12,color:"var(--t2)"}},"A, B = szeroko\u015b\u0107 i wysoko\u015b\u0107 pomi\u0119dzy krawędziami listwy przyszybowej. C = szeroko\u015b\u0107 listwy przyszybowej. Cennik UNI: maks. 140\xd7230 cm.")
+      ),
+      ce(Grp,{title:"Kolory i grupa cenowa"},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}},
         ce(Fld,{label:"KOLOR TKANINY"},ce("input",{type:"text",value:c.sKolorTkaniny||"",onChange:function(ev){sc("sKolorTkaniny",ev.target.value);},placeholder:"np. beż / kod",style:IST})),
         ce(Fld,{label:"KOLOR OSPRZ\u0118TU"},
           ce("select",{value:c.sKolorOsprzetu||"",onChange:function(ev){sc("sKolorOsprzetu",ev.target.value||null);},style:Object.assign({},IST,{width:"100%"})},
@@ -1958,9 +1956,11 @@ export function ProdCard(p){
         ce("div",{style:{display:"flex",gap:8}},
           ["B","C","D","E"].map(function(g){
             var isA=(c.sgrup||"C")===g;
-            return ce("button",{key:g,onClick:function(){sc("sgrup",g);},style:{flex:1,padding:"12px",borderRadius:10,border:"2px solid "+(isA?"var(--t1)":"var(--bd2)"),background:isA?"var(--t1)":"var(--bg)",color:isA?"var(--bg)":"var(--t1)",fontSize:14,fontWeight:isA?700:400,cursor:"pointer"}},isA?"\u2713 "+g:g);
+            return ce("button",{key:g,onClick:function(){sc("sgrup",g);},style:togSt(isA,{flex:1})},isA?"\u2713 "+g:g);
           })
         )
+      )
+    
       )
     );
     form=ce(Fragment,null,rsModelSel,rsUni?rsUniForm:rsRmForm);
