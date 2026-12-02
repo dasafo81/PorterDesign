@@ -4,7 +4,7 @@
 // zamiast definiować lokalne `var btn = {...}` / `var inp = {...}`.
 // Kolory, cienie i promienie biorą się z tokenów w src/index.css (motyw jasny/ciemny/beżowy).
 // ─────────────────────────────────────────────────────────────────────────────
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 const ce = React.createElement;
 
 // ── Style bazowe (obiekty do Object.assign / style:) ─────────────────────────
@@ -78,7 +78,7 @@ export function OptGrid(p) {
 }
 export function OptRow(p) {
   return ce("div", null,
-    p.label ? ce("div", { style: { fontSize: 12, color: "var(--t2)", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 8 } }, p.label) : null,
+    p.label ? ce("div", { "data-optlabel": "1", style: { fontSize: 12, color: "var(--t2)", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 8 } }, p.label) : null,
     React.Children.toArray(p.children)
   );
 }
@@ -88,14 +88,91 @@ export function Panel(p) {
   return ce("div", { style: Object.assign({}, S.card, { padding: "14px 16px", marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 }, p.style) },
     React.Children.toArray(p.children));
 }
+// ── Podsumowanie sekcji wyliczane z tego, co jest w niej wybrane/wpisane ───────
+// (przyciski wciśnięte = aktywne, wypełnione pola, wybrane listy, zaznaczone checkboxy).
+// Dzięki temu KAŻDA sekcja formularza ma jednoliniowe podsumowanie bez ręcznego opisu.
+function cleanLabel(t) {
+  t = String(t || "").replace(/\s*\([^)]*\)/g, "").replace(/\s*[—-]\s*opcjonalnie.*/i, "").trim();
+  return t ? t.charAt(0) + t.slice(1).toLowerCase() : "";
+}
+function fieldLabel(n) {
+  var el = n.parentElement;
+  for (var i = 0; i < 4 && el; i++, el = el.parentElement) {
+    for (var j = 0; j < el.children.length; j++) {
+      var c = el.children[j];
+      if ((c.tagName === "LABEL" || c.getAttribute("data-optlabel")) && c.textContent && !c.contains(n)) return cleanLabel(c.textContent);
+    }
+  }
+  return "";
+}
+function summarizeGroup(root) {
+  var out = [];
+  var nodes = root.querySelectorAll("button, input, select");
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i], t = "";
+    if (n.tagName === "BUTTON") {
+      var on = n.getAttribute("aria-pressed") === "true";
+      if (!on) { try { on = (window.getComputedStyle(n).boxShadow || "").indexOf("inset") >= 0; } catch (e) { on = false; } }
+      if (!on) continue;
+      var sp = n.querySelectorAll("span");
+      t = ((sp[0] && sp[0].textContent.trim()) || n.textContent.trim()).replace(/^[✓✔]\s*/, "");
+      var bl = fieldLabel(n); if (bl && t) t = bl + ": " + t;
+    } else if (n.tagName === "SELECT") {
+      if (!n.value) continue;
+      var o = n.options[n.selectedIndex];
+      t = o ? o.text.trim() : "";
+      var lb = fieldLabel(n); if (lb && t) t = lb + ": " + t;
+    } else if (n.type === "checkbox") {
+      if (!n.checked) continue;
+      var lab = n.closest("label"); t = lab ? lab.textContent.trim() : "";
+    } else if (n.type === "text" || n.type === "number" || !n.type) {
+      var v = String(n.value || "").trim(); if (!v) continue;
+      var l2 = fieldLabel(n); t = (l2 ? l2 + ": " : "") + v;
+    }
+    if (t) out.push(t);
+  }
+  return out.join(" · ");
+}
+
+// ── Sekcja formularza jako akordeon: nagłówek (numer, tytuł, podsumowanie) + treść ──
+// Treść zawsze zostaje w drzewie (ukryta), więc pola i logika działają jak dotąd.
 export function Group(p) {
-  return ce("div", { style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderRadius: 14, padding: "14px 16px 16px", marginBottom: 12 } },
-    ce("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 14 } },
-      ce("span", { "aria-hidden": "true", style: { width: 4, height: 16, borderRadius: 2, background: "var(--violet)", flexShrink: 0 } }),
-      ce("span", { style: { fontSize: 13, fontWeight: 700, color: "var(--t1)", letterSpacing: "0.07em", textTransform: "uppercase" } }, p.title),
-      p.aside ? ce("span", { style: { marginLeft: "auto", fontSize: 12, color: "var(--t2)" } }, p.aside) : null
+  var us = useState(null); var userOpen = us[0]; var setUserOpen = us[1];
+  var ss = useState("");   var sum = ss[0];      var setSum = ss[1];
+  var ns = useState(0);    var num = ns[0];      var setNum = ns[1];
+  var ref = useRef(null), bodyRef = useRef(null), init = useRef(false);
+  useLayoutEffect(function() {
+    if (p.flat) return;
+    var el = bodyRef.current; if (!el) return;
+    var s = summarizeGroup(el);
+    if (s !== sum) setSum(s);
+    var par = ref.current && ref.current.parentElement, k = 0;
+    if (par) {
+      var sibs = Array.prototype.filter.call(par.children, function(c) { return c.getAttribute("data-acc") === "1"; });
+      k = sibs.indexOf(ref.current) + 1;
+      if (k !== num) setNum(k);
+    }
+    // Stan początkowy: rozwinięta tylko pierwsza sekcja, jeśli jest jeszcze pusta; reszta zwinięta
+    if (!init.current) { init.current = true; setUserOpen(s === "" && k === 1); }
+  });
+  if (p.flat) {
+    return ce("div", { style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderRadius: 14, padding: "14px 16px 16px", marginBottom: 12 } },
+      ce("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 14 } },
+        ce("span", { "aria-hidden": "true", style: { width: 4, height: 16, borderRadius: 2, background: "var(--violet)", flexShrink: 0 } }),
+        ce("span", { style: { fontSize: 13, fontWeight: 700, color: "var(--t1)", letterSpacing: "0.07em", textTransform: "uppercase" } }, p.title)),
+      ce("div", { style: { display: "flex", flexDirection: "column", gap: 16 } }, React.Children.toArray(p.children)));
+  }
+  var open = userOpen === null ? true : userOpen;
+  return ce("div", { ref: ref, "data-acc": "1", style: { background: "var(--bg2)", border: "1.5px solid " + (open ? "var(--violet-border)" : "var(--bd3)"), borderRadius: 14, marginBottom: 12, overflow: "hidden" } },
+    ce("button", { type: "button", "aria-expanded": open, onClick: function() { setUserOpen(!open); },
+      style: { display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 56, padding: "12px 16px", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit",
+        background: open ? "var(--violet-l)" : "transparent", color: "var(--t1)" } },
+      ce("span", { "aria-hidden": "true", style: { width: 26, height: 26, borderRadius: "50%", flexShrink: 0, background: open ? "var(--violet)" : "var(--t1)", color: open ? "#fff" : "var(--bg)", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" } }, num || ""),
+      ce("span", { style: { fontSize: 13, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", flexShrink: 0, minWidth: 120 } }, p.title),
+      ce("span", { style: { flex: 1, minWidth: 0, fontSize: 13, color: "var(--t2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, open ? "" : (sum || "nie wybrano")),
+      ce("span", { style: { fontSize: 13, color: "var(--t2)", flexShrink: 0 } }, open ? "Zwiń ▾" : "Zmień ▸")
     ),
-    ce("div", { style: { display: "flex", flexDirection: "column", gap: 16 } }, React.Children.toArray(p.children))
+    ce("div", { ref: bodyRef, style: { display: open ? "flex" : "none", flexDirection: "column", gap: 16, padding: "6px 16px 18px 54px" } }, React.Children.toArray(p.children))
   );
 }
 

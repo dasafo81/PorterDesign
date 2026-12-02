@@ -37,7 +37,8 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
 | `OptChip` + `OptGrid` + `OptRow` | wybór wariantu z podpisem (np. napęd + cena) |
 | `FilterMenu` | **rozwijany filtr** (lista z licznikami, szukaj przy >8 pozycji, `multi` dla flag) |
 | `FilterTag` | znacznik aktywnego filtru z „×” (pod paskiem filtrów) |
-| `Panel` / `Group` | panel z odstępami / grupa z tytułem w formularzach |
+| `Panel` | panel z odstępami (np. pasek filtrów) |
+| `Group` | **sekcja formularza jako akordeon**: nagłówek z numerem, tytułem i jednoliniowym podsumowaniem wybranych wartości (liczy się samo z treści sekcji); klik rozwija. Domyślnie rozwinięta tylko pierwsza, jeszcze pusta sekcja. `flat` wyłącza zwijanie. |
 | `PageHeader` | tytuł + podtytuł + akcje |
 | `TabBar` | zakładki podkreślane wewnątrz modułu |
 | `btnCompat` | tylko zgodność wstecz dla starych `btn({...})` — w nowym kodzie użyj `Btn` |
@@ -46,8 +47,8 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
 - **Lista z filtrami:** `PageHeader` → główne kategorie jako `Pill` (reszta w `FilterMenu`) → `Panel` z wyszukiwarką
   i `FilterMenu` w jednym rzędzie → `FilterTag` dla aktywnych filtrów + „Wyczyść wszystko” → wyniki.
   Nigdy rzędy kilkunastu przycisków.
-- **Formularz konfiguracyjny:** kolejne `Group` (Wymiary → Napęd → … → Sterowanie), opcje jako `OptChip`,
-  zależne pola (kolor, ilość) w ramce pod wybraną opcją.
+- **Formularz konfiguracyjny:** kolejne `Group` = akordeon (Wymiary → Napęd → … → Sterowanie), opcje jako `OptChip`,
+  zależne pola (kolor, ilość) w ramce pod wybraną opcją. Podsumowanie w nagłówku buduje się samo z pól/przycisków wewnątrz.
 - **Wiersze listy:** siatka o stałych kolumnach, kolorowy pasek z lewej = stan, akcje po prawej.
 
 ## Stan wdrożenia
