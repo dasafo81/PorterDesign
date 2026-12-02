@@ -3213,12 +3213,12 @@ export function App(p){
           title:tab.label,
           className:"nav-tab pd-navbtn"+(active?" active":""),
           style:{
-            color:active?"var(--violet-dark)":tab.soon?"var(--bd2)":"var(--t3)",
-            fontWeight:active?700:400,cursor:tab.soon?"default":"pointer",
+            color:active?"var(--violet-dark)":tab.soon?"var(--t3)":"var(--t1)",
+            fontWeight:active?700:500,cursor:tab.soon?"default":"pointer",
             boxShadow:active?"inset 2px 2px 5px rgba(158,168,186,0.45), inset -2px -2px 5px rgba(255,255,255,0.9)":"none"
           }
         },
-          ce("span",{style:{fontSize:16,lineHeight:1,filter:active?"none":"grayscale(1)",opacity:active?1:0.5,flexShrink:0}},tab.icon),
+          ce("span",{style:{fontSize:16,lineHeight:1,filter:"none",opacity:active?1:tab.soon?0.5:0.85,flexShrink:0}},tab.icon),
           ce("span",{className:"pd-navlabel"},tab.label),
           tab.soon?ce("span",{style:{fontSize:8,color:"var(--t3)",letterSpacing:"0.05em",opacity:0.6}},"wkr\u00f3tce"):null
         );
