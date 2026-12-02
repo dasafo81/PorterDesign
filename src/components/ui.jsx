@@ -91,9 +91,22 @@ export function Panel(p) {
 // ── Podsumowanie sekcji wyliczane z tego, co jest w niej wybrane/wpisane ───────
 // (przyciski wciśnięte = aktywne, wypełnione pola, wybrane listy, zaznaczone checkboxy).
 // Dzięki temu KAŻDA sekcja formularza ma jednoliniowe podsumowanie bez ręcznego opisu.
+var KEEP_UP = /^(SMOOVE|SLIM|WAVE|UNI|RM\d*|LED|RF|KS|UNO|DUO|RTS|WT|AKU|DS|WIFI|MFIX|STF|FES|SNAP|FLEX)$/;
 function cleanLabel(t) {
-  t = String(t || "").replace(/\s*\([^)]*\)/g, "").replace(/\s*[—-]\s*opcjonalnie.*/i, "").trim();
-  return t ? t.charAt(0) + t.slice(1).toLowerCase() : "";
+  t = String(t || "").replace(/\s*\([^)]*\)/g, "").replace(/\s*[\u2014-]\s*opcjonalnie.*/i, "").trim();
+  if (!t) return "";
+  var words = t.split(/\s+/).map(function(w, i) {
+    if (KEEP_UP.test(w)) return w;
+    var lw = w.toLowerCase();
+    return i === 0 ? lw.charAt(0).toUpperCase() + lw.slice(1) : lw;
+  });
+  return words.join(" ");
+}
+// „Etykieta: wartość”, ale bez powtórzeń typu „Pilot: Pilot SITUO”
+function withLabel(lb, t) {
+  if (!lb || !t) return t;
+  if (t.toLowerCase().indexOf(lb.toLowerCase()) === 0) return t;
+  return lb + ": " + t;
 }
 function fieldLabel(n) {
   var el = n.parentElement;
@@ -107,27 +120,32 @@ function fieldLabel(n) {
 }
 function summarizeGroup(root) {
   var out = [];
-  var nodes = root.querySelectorAll("button, input, select");
+  var nodes = root.querySelectorAll("button, input, select, [data-sum]");
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i], t = "";
+    if (n.hasAttribute("data-sum")) {
+      t = (n.getAttribute("data-sum") || "").trim();
+      if (t) out.push(t);
+      continue;
+    }
     if (n.tagName === "BUTTON") {
       var on = n.getAttribute("aria-pressed") === "true";
       if (!on) { try { on = (window.getComputedStyle(n).boxShadow || "").indexOf("inset") >= 0; } catch (e) { on = false; } }
       if (!on) continue;
       var sp = n.querySelectorAll("span");
       t = ((sp[0] && sp[0].textContent.trim()) || n.textContent.trim()).replace(/^[✓✔]\s*/, "");
-      var bl = fieldLabel(n); if (bl && t) t = bl + ": " + t;
+      t = withLabel(fieldLabel(n), t);
     } else if (n.tagName === "SELECT") {
       if (!n.value) continue;
       var o = n.options[n.selectedIndex];
       t = o ? o.text.trim() : "";
-      var lb = fieldLabel(n); if (lb && t) t = lb + ": " + t;
+      t = withLabel(fieldLabel(n), t);
     } else if (n.type === "checkbox") {
       if (!n.checked) continue;
       var lab = n.closest("label"); t = lab ? lab.textContent.trim() : "";
     } else if (n.type === "text" || n.type === "number" || !n.type) {
       var v = String(n.value || "").trim(); if (!v) continue;
-      var l2 = fieldLabel(n); t = (l2 ? l2 + ": " : "") + v;
+      t = withLabel(fieldLabel(n), v);
     }
     if (t) out.push(t);
   }
@@ -169,7 +187,7 @@ export function Group(p) {
         background: open ? "var(--violet-l)" : "transparent", color: "var(--t1)" } },
       ce("span", { "aria-hidden": "true", style: { width: 26, height: 26, borderRadius: "50%", flexShrink: 0, background: open ? "var(--violet)" : "var(--t1)", color: open ? "#fff" : "var(--bg)", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" } }, num || ""),
       ce("span", { style: { fontSize: 13, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", flexShrink: 0, minWidth: 120 } }, p.title),
-      ce("span", { style: { flex: 1, minWidth: 0, fontSize: 13, color: "var(--t2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, open ? "" : (sum || "nie wybrano")),
+      ce("span", { style: { flex: 1, minWidth: 0, fontSize: 13, color: "var(--t2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, open ? "" : (sum || p.emptyText || "nie wybrano")),
       ce("span", { style: { fontSize: 13, color: "var(--t2)", flexShrink: 0 } }, open ? "Zwiń ▾" : "Zmień ▸")
     ),
     ce("div", { ref: bodyRef, style: { display: open ? "flex" : "none", flexDirection: "column", gap: 16, padding: "6px 16px 18px 54px" } }, React.Children.toArray(p.children))

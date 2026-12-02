@@ -105,6 +105,7 @@ export function FabPicker(p){
   return ce("div",{style:{border:"1.5px solid "+(open?"var(--t1)":"var(--bd2)"),borderRadius:12,overflow:"hidden",marginTop:8,marginBottom:4,transition:"border-color .15s"}},
     ce("div",{
       onClick:function(){setOpen(!open);},
+      "data-sum":hasSelection?(sf?p.fabName:(p.fabManName||"tkanina")):"",
       style:{padding:"14px 16px",background:open?"var(--grl)":"var(--bg2)",fontSize:13,fontWeight:500,color:"var(--t1)",display:"flex",alignItems:"center",gap:10,cursor:"pointer",userSelect:"none",transition:"background .15s"}
     },
       ce("span",{style:{fontSize:11,fontWeight:700,letterSpacing:"0.07em",color:open?"var(--grd)":"var(--t2)",textTransform:"uppercase",flexShrink:0}},"Tkanina"),
@@ -573,7 +574,7 @@ export function ProdCard(p){
     );
   }
   function bendGrp(hint){
-    return ce(Grp,{title:"Gięcie"},
+    return ce(Grp,{title:"Gięcie",emptyText:"brak"},
       ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
         ce(Fld,{label:"Punktowe (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
         ce(Fld,{label:"Łuk ciągły (mb)"},ce("input",{type:"text",inputMode:"numeric",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST}))
@@ -2012,7 +2013,7 @@ export function ProdCard(p){
           ):null
         )
       ),
-      ce(Grp,{title:"Gięcie"},
+      ce(Grp,{title:"Gięcie",emptyText:"brak"},
         ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
           ce(Fld,{label:"Punktowe (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pts||"",onChange:function(ev){sp("pts",ev.target.value);},placeholder:"0",style:IST})),
           ce(Fld,{label:"Łuk ciągły (mb)"},ce("input",{type:"text",inputMode:"numeric",step:"0.1",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST})),
@@ -2148,7 +2149,7 @@ export function ProdCard(p){
           }))
         )
       ),
-      ce(Grp,{title:"Gięcie"},
+      ce(Grp,{title:"Gięcie",emptyText:"brak"},
         ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
           ce(Fld,{label:"Punktowe (szt.)"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
           ce(Fld,{label:"Łuk ciągły (mb)"},ce("input",{type:"text",inputMode:"numeric",value:par.arc||"",onChange:function(ev){sp("arc",ev.target.value);},placeholder:"0",style:IST})),
@@ -2256,14 +2257,14 @@ export function ProdCard(p){
           )
         )
       ),
-      ce(Grp,{title:"Gięcie szyny"},
+      ce(Grp,{title:"Gięcie szyny",emptyText:"brak"},
         ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12}},
           ce(Fld,{label:"Gięć 90°/135°"},ce("input",{type:"text",inputMode:"numeric",value:par.pt||"",onChange:function(ev){sp("pt",ev.target.value);},placeholder:"0",style:IST})),
           ce(Fld,{label:"Łuk — cięciwa (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.arcChord||"",onChange:function(ev){sp("arcChord",ev.target.value);},placeholder:"–",style:IST})),
           ce(Fld,{label:"Łuk — głębokość (cm)"},ce("input",{type:"text",inputMode:"numeric",value:par.arcDepth||"",onChange:function(ev){sp("arcDepth",ev.target.value);},placeholder:"–",style:IST}))
         )
       ),
-      ce(Grp,{title:"Dopłaty"},
+      ce(Grp,{title:"Dopłaty",emptyText:"brak"},
         ce(QtyGrid,null,
           SHUTTLE_DOPLATY.map(function(d){
             if(d.typ==="check"){
@@ -2464,7 +2465,7 @@ export function ProdCard(p){
         ce("input",{type:"text",value:c.plTabliczka||"",onChange:function(ev){sc("plTabliczka",ev.target.value);},placeholder:"np. MK04 / CK02",style:IST})
       ):null,
       ),
-      ce(Grp,{title:"Dodatki"},
+      ce(Grp,{title:"Dodatki",emptyText:"brak"},
         ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},
           toggleChip("Drabinka podtrzymująca tkaninę (dopłata wg wymiaru)",c.plDrabinka==="tak",function(){sc("plDrabinka",c.plDrabinka==="tak"?null:"tak");})
         )
