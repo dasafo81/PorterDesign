@@ -7722,7 +7722,7 @@ export function buildOfferDetailRows(client){
           szerokosc=par.wCm?(par.wCm+" cm"):"-";
           wysokosc=par.hCm?(par.hCm+" cm"):"-";
           podzial=pc.rSystem==="bez_mechanizmu"?"-":pc.rSystem==="elektryk"?(pc.stronaSilnika||"Lewo")
-            :(pc.rModel==="duo"&&pc.rSystem==="manual"?"Obie strony":(pc.stronaObslugi||"Lewo"));
+            :(pc.rModel==="duo"&&pc.rSystem==="manual"||pc.rModel==="duo"&&pc.rSystem==="polautomatyczny"?"Obie strony":(pc.stronaObslugi||"Lewo"));
         } else if(p.type==="zaluzja"){
           // Producent \u017caluzji jest zawsze ten sam \u2014 Sun & Shade
           producent="Sun & Shade";
@@ -8472,8 +8472,8 @@ export function buildSewingRows(client){
             rModelLbl+=" \u2013 "+(rModelMap[pc.rDuoModel]||pc.rDuoModel);
           }
           var rLancuszek=rChainColorLabel(pc);
-          var // elektryk: stronaSilnika | manual Duo: obie strony | półautomat/manual: stronaObslugi | bez mechanizmu: brak
-          rStrona=isBezMech?"-":(pc.rSystem==="elektryk"?(pc.stronaSilnika||"Lewo"):(pc.rModel==="duo"&&pc.rSystem==="manual"?"Obie strony":(pc.stronaObslugi||"Lewo")));
+          var // elektryk: stronaSilnika | Duo (manual i półautomat): obie strony | pozostałe: stronaObslugi | bez mechanizmu: brak
+          rStrona=isBezMech?"-":(pc.rSystem==="elektryk"?(pc.stronaSilnika||"Lewo"):(pc.rModel==="duo"&&pc.rSystem==="manual"||pc.rModel==="duo"&&pc.rSystem==="polautomatyczny"?"Obie strony":(pc.stronaObslugi||"Lewo")));
           var fab2Obj=prod.fab2Name?getFabricEffective(prod.fab2Name):null;
           var fabricDesc=prod.fabName||(prod.fabManName||"tkanina");
           if(pc.rModel==="duo"){
@@ -9039,7 +9039,7 @@ export function buildHardwareRows(client){
           var rModelMap={relax:"Relax",print:"Print",back:"Back",front:"Front",cascade:"Cascade",duo:"Duo"};
           var rModelLbl=rModelMap[rpc.rModel]||rpc.rModel||"-";
           var rSystemLbl=rpc.rSystem==="elektryk"?"elektryczny":rpc.rSystem==="polautomatyczny"?"p\u00f3\u0142automatyczny":"manualny";
-          var rStrona=rpc.rSystem==="elektryk"?(rpc.stronaSilnika||"Lewo"):(rpc.rModel==="duo"&&rpc.rSystem==="manual"?"Obie strony":(rpc.stronaObslugi||"Lewo"));
+          var rStrona=rpc.rSystem==="elektryk"?(rpc.stronaSilnika||"Lewo"):(rpc.rModel==="duo"&&(rpc.rSystem==="manual"||rpc.rSystem==="polautomatyczny")?"Obie strony":(rpc.stronaObslugi||"Lewo"));
           var rLancuszekLbl=rpc.rSystem==="elektryk"?"-":rChainColorLabel(rpc);
           var rQty=(rpc.rModel==="duo"&&rpc.rSystem!=="polautomatyczny")?2:1;
           rows.push({

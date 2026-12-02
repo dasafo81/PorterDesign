@@ -1604,9 +1604,8 @@ export function ProdCard(p){
         )
       ),
       // Strona obsługi
-      // półautomat: zawsze pokaż wybór strony (także dla Duo)
-      // manual: tylko gdy nie Duo (Duo ma obsługę obustronną)
-      (rSystem==="polautomatyczny"||!isDuo)?ce("div",null,
+      // Duo (manual i półautomat) ma sterowanie z dwóch stron — wybór strony tylko dla pojedynczej rolety
+      !isDuo?ce("div",null,
         ce("label",{style:{fontSize:12,color:"var(--t2)",letterSpacing:"0.06em",fontWeight:600,textTransform:"uppercase",display:"block",marginBottom:12}},"STRONA STEROWANIA"),
         ce("div",{style:{display:"flex",gap:10}},
           ["Lewo","Prawo"].map(function(str){
@@ -1617,7 +1616,7 @@ export function ProdCard(p){
           })
         )
       ):ce("div",{style:{fontSize:12,color:"var(--t3)",padding:"10px 12px",background:"var(--bg2)",borderRadius:8,border:"1px solid var(--bd2)"}},
-        "\u2139\ufe0f Roleta Duo (manual): obs\u0142uga \u0142a\u0144cuszkowa po obu stronach"
+        "\u2139\ufe0f Roleta Duo: sterowanie z dw\u00f3ch stron (obs\u0142uga \u0142a\u0144cuszkowa po obu stronach)"
       )
     ):null;
 
