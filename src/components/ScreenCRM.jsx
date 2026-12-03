@@ -4452,16 +4452,42 @@ function KanbanCol(kp){
       return new Date(b.closed_at).getTime()-new Date(a.closed_at).getTime();
     });
   }
-  return ce("div",{style:full?{width:"100%"}:inGrid?{minWidth:0}:wide?{flex:"1 1 0",minWidth:280}:{flex:"1 1 0",minWidth:190,maxWidth:280}},
+  var colWrapStyle=full?{width:"100%"}:inGrid?{minWidth:0}:wide?{flex:"1 1 0",minWidth:280}:{flex:"1 1 0",minWidth:190,maxWidth:280};
+  var onToggle=kp.onToggle; var chevron=onToggle?(kp.collapsed?"\u25B8":"\u25BE"):null;
+  // Zwinieta kolumna (Zakonczone/Odrzucone): sam naglowek z licznikiem. Nadal jest
+  // obszarem upuszczania, zeby mozna bylo przeciagnac deal na "Zakonczone" bez rozwijania.
+  if(kp.collapsed){
+    return ce("div",{style:colWrapStyle},
+      ce(Droppable,{droppableId:stage.id},function(provided,snapshot){
+        return ce("div",Object.assign({
+          ref:provided.innerRef,onClick:onToggle,title:"Rozwi\u0144",
+          style:{
+            display:"flex",alignItems:"center",gap:6,cursor:"pointer",
+            background:snapshot.isDraggingOver?"rgba(99,102,241,0.10)":"var(--bg2)",
+            border:"1px solid var(--bd2)",borderRadius:14,padding:"10px 12px",
+            transition:"background .15s"
+          }
+        },provided.droppableProps),
+          ce("div",{style:{width:9,height:9,borderRadius:"50%",background:stage.color,flexShrink:0}}),
+          ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t1)",letterSpacing:"0.06em",textTransform:"uppercase",flex:1}},stage.label),
+          ce("div",{style:{fontSize:11,color:"var(--t3)",fontWeight:500}},stageDeals.length),
+          ce("div",{style:{fontSize:12,color:"var(--t2)",width:12,textAlign:"center"}},chevron),
+          provided.placeholder
+        );
+      })
+    );
+  }
+  return ce("div",{style:colWrapStyle},
     ce("div",{style:{
       background:"var(--bg2)",border:"1px solid var(--bd2)",
       borderRadius:14,padding:"10px 8px",height:"100%",
       display:"flex",flexDirection:"column"
     }},
-      ce("div",{style:{display:"flex",alignItems:"center",gap:6,marginBottom:10,paddingBottom:8,borderBottom:"1px solid var(--bd3)",flexShrink:0}},
+      ce("div",{onClick:onToggle,title:onToggle?"Zwi\u0144":undefined,style:{display:"flex",alignItems:"center",gap:6,marginBottom:10,paddingBottom:8,borderBottom:"1px solid var(--bd3)",flexShrink:0,cursor:onToggle?"pointer":"default"}},
         ce("div",{style:{width:9,height:9,borderRadius:"50%",background:stage.color,flexShrink:0}}),
         ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t1)",letterSpacing:"0.06em",textTransform:"uppercase",flex:1}},stage.label),
-        ce("div",{style:{fontSize:11,color:"var(--t3)",fontWeight:500}},stageDeals.length||"")
+        ce("div",{style:{fontSize:11,color:"var(--t3)",fontWeight:500}},stageDeals.length||""),
+        chevron?ce("div",{style:{fontSize:12,color:"var(--t2)",width:12,textAlign:"center"}},chevron):null
       ),
       ce(Droppable,{droppableId:stage.id},function(provided,snapshot){
         return ce("div",Object.assign({
@@ -4524,6 +4550,9 @@ function KanbanBoard(kp){
     return function(){ro.disconnect();};
   },[]);
   var cols=boardW>=1150?6:boardW>=700?3:boardW>=460?2:1;
+  // Zakonczone/Odrzucone: domyslnie zwiniete (sekcja potrafi byc bardzo dluga)
+  var sClosedOpen=useState(false),closedOpen=sClosedOpen[0],setClosedOpen=sClosedOpen[1];
+  var closedProps=Object.assign({wide:true,collapsed:!closedOpen,onToggle:function(){setClosedOpen(function(v){return !v;});}},colProps);
   return ce(DragDropContext,{onDragEnd:onDragEnd},
     ce(Fragment,null,
       ce("div",{ref:boardRef,style:{display:"grid",gridTemplateColumns:"repeat("+cols+",minmax(0,1fr))",gap:10,paddingBottom:12,marginLeft:-4,paddingLeft:4}},
@@ -4537,8 +4566,8 @@ function KanbanBoard(kp){
       ):null,
       ce("div",{style:{margin:"16px 0 10px",height:1,background:"var(--bd2)"}}),
       ce("div",{style:{display:"flex",gap:10,paddingBottom:4,marginLeft:-4,paddingLeft:4}},
-        ce(KanbanCol,Object.assign({stage:STAGE_ZAKONCZONE,wide:true},colProps)),
-        ce(KanbanCol,Object.assign({stage:STAGE_ODRZUCONE,wide:true},colProps))
+        ce(KanbanCol,Object.assign({stage:STAGE_ZAKONCZONE},closedProps)),
+        ce(KanbanCol,Object.assign({stage:STAGE_ODRZUCONE},closedProps))
       )
     )
   );
