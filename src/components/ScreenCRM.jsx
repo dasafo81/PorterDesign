@@ -704,8 +704,11 @@ export function ModalDeal(p){
       var ent=billEntities.find(function(e){return e.id===full.entity_id;})||{};
       var exempt2=!!(ent.vat_status==="zwolniony");
       var notes=exempt2?"Zwolnienie z VAT na podstawie art. 113 ust. 1 ustawy o VAT":"";
+      // Drugie 50% domyślnie z terminem płatności 1 dzień (do ręcznej zmiany w edytorze).
+      var dueTomorrow=new Date();dueTomorrow.setDate(dueTomorrow.getDate()+1);
       setBillEditor({entity:ent,invoice:{
         doc_type:"vat", direction:"sprzedaz", payment_method:full.payment_method,
+        due_date:dueTomorrow.toISOString().slice(0,10),
         client_id:full.client_id||(cl&&cl.id)||null, deal_id:d.id,
         offer_id:full.offer_id||null, offer_number:full.offer_number||"",
         buyer_name:full.buyer_name, buyer_nip:full.buyer_nip,
