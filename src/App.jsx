@@ -4113,14 +4113,15 @@ export function ModalAIValuation(p){
     var chatText=text
       .replace(/PORTER_JSON_START[\s\S]*?PORTER_JSON_END/g,"")
       .replace(/PORTER_QUESTIONS_START[\s\S]*?PORTER_QUESTIONS_END/g,"")
+      .replace(/PORTER_(JSON|QUESTIONS)_START[\s\S]*$/,"") // odpowiedz uciety w polowie bloku
       .trim();
-    var parsed=null,calcResult=null,questions=null;
+    var parsed=null,calcResult=null,questions=null,jsonFailed=false;
     if(jsonMatch){
       try{
         var clean=jsonMatch[1].replace(/```json|```/g,"").trim();
         parsed=JSON.parse(clean);
         calcResult=enrichWithPrices(parsed);
-      }catch(e){}
+      }catch(e){jsonFailed=true;}
     }
     if(qMatch){
       try{
@@ -4128,7 +4129,7 @@ export function ModalAIValuation(p){
         questions=JSON.parse(qclean);
       }catch(e){}
     }
-    return{chatText:chatText,parsed:parsed,calcResult:calcResult,questions:questions};
+    return{chatText:chatText,parsed:parsed,calcResult:calcResult,questions:questions,jsonFailed:jsonFailed};
   }
 
   // \u2500\u2500 PRZELICZ CENY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -4221,7 +4222,7 @@ export function ModalAIValuation(p){
 
     var reqBody=JSON.stringify({
       model:"claude-sonnet-5",
-      max_tokens:3000,
+      max_tokens:4000,
       system:buildSystemPrompt(),
       messages:apiMessages
     });
@@ -4234,6 +4235,15 @@ export function ModalAIValuation(p){
       if(d.error){setError(d.error.message||"B\u0142\u0105d API");setLoading(false);return;}
       var textBlock=d.content&&d.content.filter(function(b){return b.type==="text";})[0];var raw=textBlock?textBlock.text:"";
       var parsed=parseAIResponse(raw);
+      // Odpowiedz, z ktorej nic nie da sie pokazac, nie moze znikac bez sladu
+      if(!parsed.chatText&&!parsed.calcResult&&!parsed.questions){
+        setError(d.stop_reason==="max_tokens"
+          ?"Odpowied\u017a asystenta zosta\u0142a uci\u0119ta (zbyt d\u0142uga). Spr\u00f3buj ponownie lub podziel wycen\u0119 na mniejsze cz\u0119\u015bci (np. osobno salon i sypialnia)."
+          :parsed.jsonFailed
+            ?"Asystent zwr\u00f3ci\u0142 wycen\u0119 w niepoprawnym formacie. Wy\u015blij wiadomo\u015b\u0107 ponownie."
+            :"Asystent nie zwr\u00f3ci\u0142 odpowiedzi. Spr\u00f3buj ponownie.");
+        setLoading(false);return;
+      }
       var assistantMsg={role:"assistant",text:parsed.chatText,rawText:raw,calcResult:parsed.calcResult,questions:parsed.questions||null};
       setMessages(function(prev){return prev.concat([assistantMsg]);});
       if(parsed.parsed){setLastParsed(parsed.parsed);setLastCalc(parsed.calcResult);setSaved(false);}
