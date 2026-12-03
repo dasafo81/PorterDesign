@@ -8,6 +8,7 @@ process.env.MCP_EXPOSE_PURCHASE_PRICES = "1";
 
 const calls = [];
 let uid = "u0";
+let existingRooms = [{ id: 1, name: "Salon", windows: [] }];
 let deal = { id: "11111111-1111-1111-1111-111111111111", client_id: 7, stage: "zaliczka", order_hardware: false, order_fabric: true, order_sewing: true };
 globalThis.fetch = async (url, opt = {}) => {
   const u = String(url), method = opt.method || "GET";
@@ -18,6 +19,8 @@ globalThis.fetch = async (url, opt = {}) => {
     if (path.startsWith("deals?select=*")) return new Response(JSON.stringify([deal]));
     if (path.startsWith("deals?select=id&client_id=")) return new Response(path.includes("client_id=eq.9&") ? JSON.stringify([{ id: "x" }]) : "[]");
     if (path.startsWith("clients?select=id&id=eq.404")) return new Response("[]");
+    if (path.startsWith("clients?select=id,rooms")) return new Response(path.includes("id=eq.404") ? "[]" : JSON.stringify([{ id: 5, rooms: existingRooms, updated_at: "t0" }]));
+    if (path.startsWith("catalog_items?")) return new Response(path.includes("name=eq.Yita") ? JSON.stringify([{ name: "Yita", price: 90, height_cm: 300 }]) : "[]");
     return new Response(JSON.stringify([{ id: 1 }]));
   }
   return new Response(JSON.stringify([{ id: "new", ...JSON.parse(opt.body), rooms: [] }]), { status: 200 });
@@ -45,7 +48,7 @@ const writes = () => calls.filter((c) => c.method !== "GET");
 // lista narzędzi: odczyt z readOnlyHint, zapis bez usuwania
 const { tools } = await rpc("tools/list", {});
 const names = tools.map((t) => t.name);
-for (const t of ["create_contact", "update_contact", "create_client", "update_client", "create_deal", "update_deal", "create_warehouse_item", "update_warehouse_item", "add_deal_cost", "update_deal_cost"]) assert.ok(names.includes(t), t);
+for (const t of ["create_contact", "update_contact", "create_client", "update_client", "create_deal", "update_deal", "create_warehouse_item", "update_warehouse_item", "add_deal_cost", "update_deal_cost", "set_client_quote"]) assert.ok(names.includes(t), t);
 assert.ok(!names.some((x) => /delete|remove/.test(x)), "brak narzędzi usuwających");
 assert.equal(tools.find((t) => t.name === "search_clients").annotations.readOnlyHint, true);
 assert.equal(tools.find((t) => t.name === "update_deal").annotations.readOnlyHint, false);
@@ -74,6 +77,48 @@ r = await call("update_client", { id: 5, status: "odrzucone", rooms: [] });
 assert.ok(!("rooms" in writes()[0].body)); assert.ok(!("rooms" in r.data));
 assert.ok(writes()[0].u.includes("deleted_at=is.null"));
 r = await call("update_client", { id: "5 or 1=1", name: "A" }); assert.ok(r.err);
+
+// treść wyceny: tylko zwalidowana struktura, ceny tkanin z katalogu, ochrona przed nadpisaniem
+const quote = (extra = {}) => ({ client_id: 5, rooms: [
+  { name: "Salon", windows: [{ name: "Okno 1", products: [
+    { type: "szyna", par: { len: 506 }, c: { ks: "flex" } },
+    { type: "zaslona", par: { wCm: 506, hCm: 270 }, c: { mars: "1.5", sz: "wave", split: "equal" }, fabMan: 160, fabName: "Tkanina klientki" },
+    { type: "firana", par: { wCm: 355, hCm: 270 }, fabName: "Yita", tenant_id: "evil" },
+  ] }] },
+], ...extra });
+r = await call("set_client_quote", quote());
+assert.ok(!r.err, r.text);
+w = writes();
+assert.equal(w.length, 1); assert.ok(w[0].u.includes("clients?id=eq.5&deleted_at=is.null"));
+assert.deepEqual(Object.keys(w[0].body).sort(), ["rooms", "updated_at"]);
+let prods = w[0].body.rooms[0].windows[0].products;
+assert.equal(prods[2].fabP, 90); assert.equal(prods[2].fabW, 300); assert.ok(!("tenant_id" in prods[2]));
+assert.equal(prods[1].fabMan, 160); assert.ok(!("fabP" in prods[1]));
+assert.equal(new Set(prods.map((x) => x.id)).size, 3, "unikalne id");
+assert.deepEqual(r.data.warnings, []);
+assert.ok(!("rooms" in r.data.client));
+// tkaniny spoza katalogu bez fabMan: produkt bez tkaniny + ostrzeżenie
+r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Sypialnia", windows: [{ products: [{ type: "firana", par: { wCm: 219, hCm: 270 }, fabName: "Nieznana" }] }] }] });
+assert.ok(!r.err); assert.equal(r.data.warnings.length, 1); assert.ok(!("fabName" in writes()[0].body.rooms[0].windows[0].products[0]));
+assert.equal(writes()[0].body.rooms[0].windows[0].name, "Okno 1");
+// walidacja
+for (const bad of [
+  { rooms: [] }, { rooms: "x" },
+  { rooms: [{ name: "A", windows: [{ products: [{ type: "kosmos" }] }] }] },
+  { rooms: [{ name: "A", windows: [{ products: [{ type: "szyna", par: { len: "dużo" } }] }] }] },
+  { rooms: [{ name: "A", windows: [{ products: [{ type: "szyna", par: { wCm: 5 } }] }] }] },
+  { rooms: [{ name: "A", windows: [{ products: [{ type: "szyna", c: { ks: "x; drop" } }] }] }] },
+  { rooms: [{ name: "A", windows: [{ products: [{ type: "szyna", c: { evil: "1" } }] }] }] },
+  { rooms: [{ name: " ", windows: [{ products: [] }] }] },
+  { rooms: [{ name: "A", windows: [] }] },
+  { client_id: "5 or 1=1" }, { client_id: 404 },
+]) { r = await call("set_client_quote", { ...quote(), ...bad }); assert.ok(r.err, JSON.stringify(bad)); assert.equal(writes().length, 0, "nic nie zapisano po błędzie"); }
+// nadpisanie niepustej wyceny wymaga zgody; expected_updated_at trafia do filtra
+existingRooms = [{ id: 1, name: "Salon", windows: [{ id: 2, products: [{ id: 3, type: "szyna" }] }] }];
+r = await call("set_client_quote", quote()); assert.ok(r.err && /replace_existing/.test(r.text)); assert.equal(writes().length, 0);
+r = await call("set_client_quote", quote({ replace_existing: true, expected_updated_at: "t0" }));
+assert.ok(!r.err); assert.equal(r.data.replaced, true); assert.ok(writes()[0].u.includes("updated_at=eq.t0"));
+existingRooms = [{ id: 1, name: "Salon", windows: [] }];
 
 // zlecenie: duplikat, brak klienta
 r = await call("create_deal", { client_id: 9 }); assert.ok(r.err && /już zlecenie/.test(r.text));

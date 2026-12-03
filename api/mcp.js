@@ -7,7 +7,9 @@
 // użytkownika (nie service role), więc RLS po tenant_id (i bramka subskrypcji)
 // izoluje dane tenantów — dotyczy też zapisu.
 // Zapis = tylko dodawanie i edycja wąskiej, jawnej listy pól (bez usuwania,
-// bez ruszania treści wyceny `rooms`, bez faktur). Wyłącznik: MCP_READ_ONLY=1.
+// bez faktur). Treść wyceny (`rooms`) zapisuje wyłącznie set_client_quote:
+// ściśle zwalidowana struktura, odmowa nadpisania niepustej wyceny bez
+// replace_existing. Wyłącznik: MCP_READ_ONLY=1.
 // Ceny zakupu, marże i koszty zleceń są domyślnie ukryte
 // (włącza je MCP_EXPOSE_PURCHASE_PRICES=1; tylko wtedy działają też narzędzia
 // zapisu kosztów zleceń).
@@ -444,6 +446,50 @@ function props(spec, extra = {}) {
 }
 const WRITE_ANN = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
+// ── Treść wyceny (set_client_quote) ────────────────────────────────────────
+// Te same typy produktów i pola co w Asystencie AI (src/App.jsx → doSave).
+const QUOTE_PRODUCTS = {
+  zaslona: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split'] },
+  firana: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split'] },
+  zaluzja: { par: ['wCm', 'lCm'], c: ['jt'] },
+  roleta: { par: ['wCm', 'hCm'], c: ['rModel'] },
+  szyna: { par: ['len'], c: ['ks'] },
+};
+const QUOTE_MAX = { rooms: 20, windows: 20, products: 20 };
+const TOKEN = /^[\w.\-]{1,40}$/;
+
+function cleanProduct(raw, label, counter, warnings, fabrics) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${label}: produkt musi być obiektem`);
+  const def = QUOTE_PRODUCTS[raw.type];
+  if (!def) throw new Error(`${label}: type musi być jednym z ${Object.keys(QUOTE_PRODUCTS).join(' | ')}`);
+  const out = { id: counter(), type: raw.type, par: {}, c: {} };
+  for (const k of Object.keys(raw.par || {})) {
+    if (!def.par.includes(k)) throw new Error(`${label}: nieznany wymiar par.${k} (dozwolone ${def.par.join(', ')})`);
+    out.par[k] = V.num(1, 2000)(raw.par[k], `${label} par.${k}`);
+  }
+  for (const k of Object.keys(raw.c || {})) {
+    if (!def.c.includes(k)) throw new Error(`${label}: nieznana opcja c.${k} (dozwolone ${def.c.join(', ')})`);
+    const v = String(raw.c[k]);
+    if (!TOKEN.test(v)) throw new Error(`${label}: nieprawidłowa wartość c.${k}`);
+    out.c[k] = v;
+  }
+  if (raw.variant !== undefined) out.variant = V.text(40)(raw.variant, `${label} variant`);
+  if (raw.fabMan !== undefined) out.fabMan = V.num(0, 100000)(raw.fabMan, `${label} fabMan`);
+  if (raw.fabW !== undefined) out.fabW = V.num(1, 1000)(raw.fabW, `${label} fabW`);
+  if (raw.fabName !== undefined && raw.fabName !== null && raw.fabName !== '') {
+    const name = V.text(100)(raw.fabName, `${label} fabName`);
+    const fab = fabrics.get(name);
+    if (fab) {
+      out.fabName = name; out.fabP = fab.price; out.fabW = out.fabW ?? fab.height_cm ?? 0;
+    } else if (out.fabMan !== undefined) {
+      out.fabName = name; // własna cena (fabMan) — nazwa tylko opisowa
+    } else {
+      warnings.push(`${label}: tkaniny „${name}” nie ma w katalogu — produkt zapisany bez tkaniny (podaj fabMan z ceną zł/mb albo wybierz tkaninę w aplikacji)`);
+    }
+  }
+  return out;
+}
+
 const WRITE_TOOLS = [
   {
     name: 'create_contact',
@@ -465,7 +511,7 @@ const WRITE_TOOLS = [
   },
   {
     name: 'update_client',
-    description: 'Zmień dane kontaktowe, status lub etykietę wyceny klienta (po id). Nie zmienia treści wyceny (pomieszczeń i produktów). expected_updated_at (opcjonalnie) chroni przed nadpisaniem nowszych zmian.',
+    description: 'Zmień dane kontaktowe, status lub etykietę wyceny klienta (po id). Nie zmienia treści wyceny (pomieszczeń i produktów) — do tego służy set_client_quote. expected_updated_at (opcjonalnie) chroni przed nadpisaniem nowszych zmian.',
     inputSchema: { type: 'object', properties: props(CLIENT_SPEC, { id: { type: 'integer' }, expected_updated_at: { type: 'string', description: 'updated_at klienta z odczytu; przy rozbieżności zapis zostanie odrzucony' } }), required: ['id'] },
     annotations: { ...WRITE_ANN, idempotentHint: true },
   },
@@ -486,6 +532,29 @@ const WRITE_TOOLS = [
     description: 'Dodaj pozycję do magazynu. Wymagane: name i category (tkanina | karnisz | mechanizm | gotowy). Ścinek tkaniny: width_cm × height_cm; product = rodzaj (np. Tkanina zasłonowa); supplier = producent.',
     inputSchema: { type: 'object', properties: props(WAREHOUSE_SPEC), required: ['name', 'category'] },
     annotations: { ...WRITE_ANN, idempotentHint: false },
+  },
+  {
+    name: 'set_client_quote',
+    description: 'Zapisz treść wyceny istniejącego klienta: pomieszczenia > okna > produkty. Produkty: zaslona/firana (par: wCm, hCm; c: mars, sz, split), zaluzja (par: wCm, lCm; c: jt), roleta (par: wCm, hCm; c: rModel), szyna (par: len; c: ks = flex | wave). Tkanina: fabName z katalogu (cena i szerokość pobierane z katalogu) albo fabMan = własna cena zł/mb. Ceny wylicza aplikacja. Odmawia nadpisania wyceny, która ma już produkty, chyba że replace_existing = true. Przed zapisem pokaż użytkownikowi planowaną treść.',
+    inputSchema: { type: 'object', properties: {
+      client_id: { type: 'integer' },
+      rooms: { type: 'array', description: 'Pomieszczenia', items: { type: 'object', properties: {
+        name: { type: 'string' },
+        windows: { type: 'array', items: { type: 'object', properties: {
+          name: { type: 'string', description: 'np. Okno 1' },
+          products: { type: 'array', items: { type: 'object', properties: {
+            type: { type: 'string', enum: Object.keys(QUOTE_PRODUCTS) },
+            par: { type: 'object', description: 'Wymiary w cm (wCm, hCm, lCm lub len)' },
+            c: { type: 'object', description: 'Opcje produktu (teksty)' },
+            fabName: { type: 'string' }, fabMan: { type: 'number', description: 'Własna cena tkaniny zł/mb (brutto)' },
+            fabW: { type: 'number', description: 'Szerokość tkaniny cm (domyślnie z katalogu)' }, variant: { type: 'string' },
+          }, required: ['type'] } },
+        }, required: ['products'] } },
+      }, required: ['name', 'windows'] } },
+      replace_existing: { type: 'boolean', description: 'Zgoda na nadpisanie wyceny, która ma już produkty' },
+      expected_updated_at: { type: 'string', description: 'updated_at klienta z odczytu; przy rozbieżności zapis jest odrzucany' },
+    }, required: ['client_id', 'rooms'] },
+    annotations: { ...WRITE_ANN, destructiveHint: true, idempotentHint: true },
   },
   {
     name: 'update_warehouse_item',
@@ -611,6 +680,50 @@ async function callWriteTool(name, a, token) {
     requireFields(p, WAREHOUSE_SPEC, 'magazyn');
     return one(await sbWrite(token, 'PATCH', `warehouse_items?id=eq.${id}`, { ...p, updated_at: now }), 'pozycja magazynu');
   }
+  if (name === 'set_client_quote') {
+    const id = V.id(a.client_id, 'client_id');
+    if (!Array.isArray(a.rooms) || !a.rooms.length || a.rooms.length > QUOTE_MAX.rooms) throw new Error(`rooms: lista 1–${QUOTE_MAX.rooms} pomieszczeń`);
+    const existing = one(await sb(token, `clients?select=id,rooms,updated_at&id=eq.${id}&deleted_at=is.null`), 'klient');
+    const hasProducts = (existing.rooms || []).some((r) => (r.windows || []).some((w) => (w.products || []).length));
+    if (hasProducts && a.replace_existing !== true) throw new Error('Wycena klienta ma już produkty — ustaw replace_existing = true, jeśli użytkownik zgodził się na nadpisanie');
+    // Ceny tkanin z katalogu (ta sama baza co w aplikacji).
+    const names = new Set();
+    for (const r of a.rooms) for (const w of (r && r.windows) || []) for (const pr of (w && w.products) || []) {
+      if (pr && typeof pr.fabName === 'string' && pr.fabName.trim()) names.add(pr.fabName.trim());
+    }
+    if (names.size > 20) throw new Error('Za dużo różnych tkanin w jednej wycenie');
+    const fabrics = new Map();
+    await Promise.all([...names].map(async (n) => {
+      const rows = await sb(token, `catalog_items?select=name,price,height_cm&hidden=eq.false&name=eq.${encodeURIComponent(n)}&limit=1`);
+      if (rows[0] && rows[0].price != null) fabrics.set(n, rows[0]);
+    }));
+    const warnings = [];
+    let seq = Date.now();
+    const counter = () => seq++;
+    const rooms = a.rooms.map((r, ri) => {
+      if (!r || typeof r !== 'object' || !Array.isArray(r.windows) || !r.windows.length || r.windows.length > QUOTE_MAX.windows) throw new Error(`Pomieszczenie ${ri + 1}: windows to lista 1–${QUOTE_MAX.windows} okien`);
+      return {
+        id: counter(), name: V.text(100, { required: true })(r.name, `Pomieszczenie ${ri + 1} name`),
+        windows: r.windows.map((w, wi) => {
+          if (!w || typeof w !== 'object' || !Array.isArray(w.products) || w.products.length > QUOTE_MAX.products) throw new Error(`Pomieszczenie ${ri + 1}, okno ${wi + 1}: products to lista max ${QUOTE_MAX.products}`);
+          const label = `${r.name} / okno ${wi + 1}`;
+          return {
+            id: counter(), name: w.name ? V.text(100)(w.name, `${label} name`) : `Okno ${wi + 1}`,
+            products: w.products.map((pr, pi) => cleanProduct(pr, `${label} / produkt ${pi + 1}`, counter, warnings, fabrics)),
+          };
+        }),
+      };
+    });
+    let path = `clients?id=eq.${id}&deleted_at=is.null`;
+    if (a.expected_updated_at) path += `&updated_at=eq.${encodeURIComponent(String(a.expected_updated_at))}`;
+    const rows = await sbWrite(token, 'PATCH', path, { rooms, updated_at: now });
+    if (!rows.length) throw new Error(a.expected_updated_at ? 'Konflikt zapisu albo nie znaleziono klienta — odczytaj klienta ponownie' : 'Nie znaleziono klienta');
+    const { rooms: _omit, ...client } = rows[0];
+    return {
+      client, replaced: hasProducts, warnings,
+      summary: rooms.map((r) => ({ room: r.name, windows: r.windows.map((w) => ({ name: w.name, products: w.products.map((x) => x.type + (x.fabName ? ` (${x.fabName})` : '')) })) })),
+    };
+  }
   if (name === 'add_deal_cost') {
     const dealId = V.uuid(a.deal_id, 'deal_id');
     const p = buildPatch(a, COST_SPEC);
@@ -638,12 +751,12 @@ async function handleRpc(msg, token, userId) {
     return ok({
       protocolVersion: PROTOCOL,
       capabilities: { tools: {} },
-      serverInfo: { name: 'my-decolab', version: '1.2.0' },
+      serverInfo: { name: 'my-decolab', version: '1.3.0' },
       instructions: READ_ONLY
         ? 'Dostęp tylko do odczytu: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika.'
         : 'Odczyt: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika. '
           + 'Zapis: dodawanie i edycja kontrahentów, klientów, zleceń CRM (etap, terminy, notatki), magazynu' + (EXPOSE_PURCHASE ? ' i kosztów zleceń' : '') + '. '
-          + 'Brak usuwania, brak zmian w treści wyceny i w fakturach (te kroki wykonuje się w aplikacji). Przed zapisem potwierdź zmianę z użytkownikiem.',
+          + 'Treść wyceny (pomieszczenia, okna, produkty) zapisuje tylko set_client_quote. Brak usuwania i brak zmian w fakturach (te kroki wykonuje się w aplikacji). Przed zapisem potwierdź zmianę z użytkownikiem.',
     });
   }
   if (method === 'ping') return ok({});
