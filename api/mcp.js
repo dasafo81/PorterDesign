@@ -82,7 +82,7 @@ const OFFER_COLS = 'id,client_id,number,kind,total_gross,discount_amount,valid_u
 const INVOICE_COLS = 'id,number,direction,doc_type,status,issue_date,sale_date,due_date,payment_method,payment_status,paid_amount,buyer_name,buyer_nip,buyer_city,buyer_email,seller_snapshot,client_id,deal_id,contact_id,offer_number,total_net,total_vat,total_gross,currency,notes,ksef_status,ksef_number,created_at';
 const ITEM_COLS = 'position,name,quantity,unit,unit_net,vat_rate,line_net,line_vat,line_gross';
 const CONTACT_COLS = 'id,kind,role,name,nip,regon,street,postal,city,email,phone,default_payment_days,tags,notes,created_at';
-const WAREHOUSE_COLS = 'id,category,name,quantity,unit,color,supplier,location,notes,length_cm,updated_at';
+const WAREHOUSE_COLS = 'id,category,product,name,quantity,unit,unit_kind,color,supplier,location,notes,length_cm,width_cm,height_cm,updated_at';
 const COST_COLS = 'id,deal_id,kind,amount,supplier,installer_name,paid_at,planned_delivery,actual_delivery,note';
 const MAX_TEXT = 40000; // limit odpowiedzi get_client_quote (znaki)
 const CATALOG_BASE = 'id,name,price,unit,meta,height_cm,composition,weight_gsm,shrinkage_pct,flame_retardant,soundproof,hidden';
@@ -178,10 +178,10 @@ const TOOLS = [
   },
   {
     name: 'search_warehouse',
-    description: 'Szukaj w magazynie (tkaniny, mechanizmy, gotowe, próbniki, szyny) po nazwie, kolorze, dostawcy, lokalizacji lub kategorii.',
+    description: 'Szukaj w magazynie (tkaniny — ścinki szer. × wys. w cm, karnisze, mechanizmy i akcesoria, gotowe produkty) po nazwie, produkcie, kolorze, producencie (pole supplier) lub kategorii. Szyny są w osobnej tabeli ścinków szyn, nie tutaj.',
     inputSchema: { type: 'object', properties: {
       query: { type: 'string' },
-      category: { type: 'string', description: 'tkanina | mechanizm | gotowy | probnik | szyna' },
+      category: { type: 'string', description: 'tkanina | karnisz | mechanizm | gotowy' },
       limit: { type: 'integer' },
     } },
   },
@@ -314,7 +314,7 @@ async function callTool(name, a, token) {
   if (name === 'search_warehouse') {
     let p = `warehouse_items?select=${WAREHOUSE_COLS}&order=name.asc&limit=${lim(a.limit)}`;
     const q = term(a.query);
-    if (q) p += `&or=(name.ilike.*${q}*,color.ilike.*${q}*,supplier.ilike.*${q}*,location.ilike.*${q}*)`;
+    if (q) p += `&or=(name.ilike.*${q}*,product.ilike.*${q}*,color.ilike.*${q}*,supplier.ilike.*${q}*,location.ilike.*${q}*)`;
     if (a.category) p += `&category=eq.${enumVal(a.category, 'category')}`;
     return sb(token, p);
   }
@@ -410,7 +410,8 @@ const COST_SPEC = {
   supplier: V.text(200), installer_name: V.text(200), paid_at: V.date, planned_delivery: V.date, actual_delivery: V.date, note: V.text(1000),
 };
 const WAREHOUSE_SPEC = {
-  category: V.oneOf(['tkanina', 'mechanizm', 'gotowy', 'probnik', 'szyna']), name: V.text(200, { required: true }),
+  category: V.oneOf(['tkanina', 'karnisz', 'mechanizm', 'gotowy', 'probnik', 'szyna']), name: V.text(200, { required: true }),
+  product: V.text(100), unit_kind: V.oneOf(['szt', 'dl', 'sz']), width_cm: V.num(0, 100000), height_cm: V.num(0, 100000),
   quantity: V.num(0, 1e7), unit: V.text(20), color: V.text(100), supplier: V.text(200), location: V.text(200),
   notes: V.text(1000), length_cm: V.int(0, 100000),
 };
@@ -419,10 +420,12 @@ const WAREHOUSE_SPEC = {
 const FIELD_DOC = {
   default_payment_days: { type: 'integer' }, tags: { type: 'array', items: { type: 'string' } },
   quantity: { type: 'number' }, amount: { type: 'number' }, length_cm: { type: 'integer' },
+  width_cm: { type: 'number', description: 'Szerokość ścinka/wymiaru w cm' }, height_cm: { type: 'number', description: 'Wysokość (długość) ścinka w cm' },
+  unit_kind: { type: 'string', enum: ['szt', 'dl', 'sz'], description: 'Co oznacza ilość: szt = sztuki, dl = długość, sz = szerokość' },
   order_hardware: { type: 'boolean' }, order_fabric: { type: 'boolean' }, order_sewing: { type: 'boolean' },
   role: { type: 'string', enum: ['klient', 'dostawca', 'oba'] }, kind: { type: 'string' },
   stage: { type: 'string', enum: STAGES, description: 'Etap zlecenia; zmiana aktualizuje też status klienta jak w aplikacji' },
-  category: { type: 'string', enum: ['tkanina', 'mechanizm', 'gotowy', 'probnik', 'szyna'] },
+  category: { type: 'string', enum: ['tkanina', 'karnisz', 'mechanizm', 'gotowy'] },
   contact_id: { type: 'string', description: 'UUID kontrahenta' },
   visit_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
   delivery_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
@@ -480,7 +483,7 @@ const WRITE_TOOLS = [
   },
   {
     name: 'create_warehouse_item',
-    description: 'Dodaj pozycję do magazynu. Wymagane: name i category (tkanina | mechanizm | gotowy | probnik | szyna).',
+    description: 'Dodaj pozycję do magazynu. Wymagane: name i category (tkanina | karnisz | mechanizm | gotowy). Ścinek tkaniny: width_cm × height_cm; product = rodzaj (np. Tkanina zasłonowa); supplier = producent.',
     inputSchema: { type: 'object', properties: props(WAREHOUSE_SPEC), required: ['name', 'category'] },
     annotations: { ...WRITE_ANN, idempotentHint: false },
   },

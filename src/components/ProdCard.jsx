@@ -68,7 +68,7 @@ export function FabPicker(p){
   var qs=useState("");var q=qs[0],setQ=qs[1];
   var os=useState(false);var open=os[0],setOpen=os[1];
   var eqs=useState(false);var eqOpen=eqs[0],setEqOpen=eqs[1];
-  // Nadpisania z Katalogu (Magazyn → Katalog) scalone z bazą — cena/wysokość zawsze aktualne.
+  // Nadpisania z Katalogu (Cenniki → Produkty) scalone z bazą — cena/wysokość zawsze aktualne.
   // Scalenie tutaj (a nie w handlerach onSelect w ProdCard) wystarcza dla obu
   // pikerow tkaniny (główna + warstwa 2 Roleta Duo), bo oba używają tego komponentu.
   // getAllFabrics() = cennik bazowy z nadpisaniami (bez ukrytych) + tkaniny wlasne z Katalogu.

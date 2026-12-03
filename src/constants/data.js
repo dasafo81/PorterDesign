@@ -5580,7 +5580,7 @@ export function isHighFabric(widthCm){
   return widthCm != null && +widthCm >= HIGH_FABRIC_MIN_CM;
 }
 
-// ── Nadpisania tkanin z Katalogu (Magazyn → Katalog) ───────────────────
+// ── Nadpisania tkanin z Katalogu (Cenniki → Produkty) ───────────────────
 // Cache w pamiećci procesu, wypełniany raz przy starcie apki (App.jsx wywołuje
 // primeFabricOverrides po pobraniu catalog_items z Supabase). Klucz nadpisania
 // to base_key w formacie "tkaniny::<nazwa>" (patrz ScreenWarehouse.jsx).
@@ -5632,6 +5632,7 @@ function _rowToFabric(r){
     soundproof: !!r.soundproof,
     bestseller: !!r.bestseller, welur: !!r.welur, basic: !!r.basic, podszewka: !!r.podszewka, is3d: !!r.is_3d,
     thermal: !!r.thermal, pattern: !!r.pattern, gloss: !!r.gloss, polprzezierne: !!r.polprzezierne,
+    transparentne: !!r.transparentne, recykling: !!r.recykling, tapicerska: !!r.tapicerska,
     hidden: !!r.hidden,
     custom: true
   };
@@ -5693,10 +5694,11 @@ export function getFabricEffective(name){
     soundproof: (ov && ov.soundproof!=null) ? !!ov.soundproof : !!(base && base.soundproof),
     bestseller: !!(ov && ov.bestseller), welur: !!(ov && ov.welur), basic: !!(ov && ov.basic),
     podszewka: !!(ov && ov.podszewka), is3d: !!(ov && ov.is_3d), thermal: !!(ov && ov.thermal),
-    pattern: !!(ov && ov.pattern), gloss: !!(ov && ov.gloss), polprzezierne: !!(ov && ov.polprzezierne)
+    pattern: !!(ov && ov.pattern), gloss: !!(ov && ov.gloss), polprzezierne: !!(ov && ov.polprzezierne),
+    transparentne: !!(ov && ov.transparentne), recykling: !!(ov && ov.recykling), tapicerska: !!(ov && ov.tapicerska)
   };
 }
-// Tagi tkaniny (Naturalne, Błysk, Welur...) — te same co w Magazyn → Katalog,
+// Tagi tkaniny (Naturalne, Błysk, Welur...) — te same co w Cenniki → Produkty,
 // używane do wyszukiwania i filtrowania w wyborze tkaniny w wycenie.
 export function getFabricTags(f){
   var t = [];
@@ -5713,6 +5715,9 @@ export function getFabricTags(f){
   if(f.welur) t.push("Welur");
   if(f.basic) t.push("Basic");
   if(f.polprzezierne) t.push("P\u00f3\u0142przezierne");
+  if(f.transparentne) t.push("Transparentne");
+  if(f.recykling) t.push("Recykling");
+  if(f.tapicerska) t.push("Tapicerska");
   if(f.podszewka) t.push("Podszewka");
   if(f.is3d) t.push("3D");
   if(f.pattern) t.push("Wz\u00f3r");
@@ -9379,7 +9384,7 @@ export const WIN_PRESETS=[
   {key:"inne",label:"Okno...",img:IMG_OKNO,needsName:true}
 ];
 
-// ── PRICE_LISTS (Magazyn → Cenniki) ────────────────────────────────────
+// ── PRICE_LISTS (Cenniki → Cenniki dostawców) ────────────────────────────────────
 // Statyczne cenniki usług (nie z Supabase). Każdy wpis: id, title, rows[].
 // rows[].service = nazwa usługi, .net = cena netto (tekst z jm.), .client = cena dla klienta.
 export const PRICE_LISTS=[

@@ -272,7 +272,7 @@ function renderMontazWindow(w,cl,scraps){
   w.document.close();
 }
 
-// Podpowiedź w etapie Montaż: z których szyn KS w magazynie (Magazyn → Szyny KS) zrobić szyny
+// Podpowiedź w etapie Montaż: z których szyn KS w magazynie (Magazyn → Szyny) zrobić szyny
 // z wyceny klienta — kilka odcinków może iść z jednej szyny. Tylko podpowiada, nic nie rezerwuje.
 function RailScrapHint(rp){
   var s1=useState(null),scraps=s1[0],setScraps=s1[1];
@@ -314,7 +314,7 @@ function RailScrapHint(rp){
       );
     }),
     ce("div",{style:{fontSize:10,color:"var(--t3)",marginTop:6,lineHeight:1.4}},
-      "Podpowiedź wg koloru i długości (odcinki układane tak, by zużyć jak najmniej szyn, z zapasem 1 cm na każde cięcie). Magazyn nie jest zmieniany — po użyciu szyny zaktualizuj stan w Magazyn \u2192 Szyny KS.")
+      "Podpowiedź wg koloru i długości (odcinki układane tak, by zużyć jak najmniej szyn, z zapasem 1 cm na każde cięcie). Magazyn nie jest zmieniany — po użyciu szyny zaktualizuj stan w Magazyn \u2192 Szyny.")
   );
 }
 
@@ -1914,7 +1914,7 @@ export function ModalDeal(p){
               !quoteCost.complete?ce("div",{style:{marginTop:8,padding:"7px 9px",borderRadius:8,
                 background:"var(--red-l)",fontSize:10,color:"var(--red)",lineHeight:1.5}},
                 "\u26a0 Mar\u017ca zawy\u017cona \u2014 brakuje: "+quoteCost.missingList.join(", ")+
-                ". Uzupe\u0142nij w Magazyn \u2192 Katalog albo w stawkach powy\u017cej."
+                ". Uzupe\u0142nij w Cenniki \u2192 Produkty albo w stawkach powy\u017cej."
               ):null
             ):ce("div",{style:{fontSize:12,color:"var(--t3)",lineHeight:1.5,marginBottom:10}},
               "Brak pozycji w wycenie \u2014 nie ma z czego policzy\u0107 zu\u017cycia materia\u0142\u00f3w."),

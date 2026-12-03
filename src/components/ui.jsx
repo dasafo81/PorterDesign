@@ -291,3 +291,43 @@ export function QtyRow(p) {
 export function QtyGrid(p) {
   return ce("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(280px,1fr))", gap: 8 } }, p.children);
 }
+
+// ── Pionowa uporządkowana lista kategorii (po lewej od tabeli) ───────────────
+// items: [{id,label,count,icon}]; value = aktywne id; na telefonie zamienia się w select.
+export function CatList(p) {
+  var items = p.items || [];
+  return ce(React.Fragment, null,
+    ce("nav", { className: "pd-catlist", "aria-label": p.title || "Kategorie" },
+      p.title ? ce("div", { style: Object.assign({}, S.label, { padding: "0 6px" }) }, p.title) : null,
+      ce("div", { style: { display: "flex", flexDirection: "column", gap: 4 } },
+        items.map(function(it) {
+          var on = p.value === it.id;
+          return ce("button", { key: it.id, type: "button", "aria-current": on ? "true" : undefined, onClick: function() { p.onChange(it.id); },
+            style: { display: "flex", alignItems: "center", gap: 8, textAlign: "left", border: "none", cursor: "pointer", fontFamily: "inherit",
+              padding: "9px 12px", borderRadius: 10, fontSize: 13.5, fontWeight: on ? 700 : 500,
+              background: on ? "var(--bg)" : "transparent", boxShadow: on ? "var(--nm-in)" : "none",
+              color: on ? "var(--violet-dark)" : "var(--t1)", transition: "box-shadow .15s,color .15s" } },
+            it.icon ? ce("span", { style: { flexShrink: 0 } }, it.icon) : null,
+            ce("span", { style: { flex: 1, minWidth: 0 } }, it.label),
+            it.count != null ? ce("span", { style: { background: "var(--bd3)", color: "var(--t2)", borderRadius: 20, padding: "1px 8px", fontSize: 11, fontWeight: 700 } }, it.count) : null);
+        }))),
+    ce("select", { className: "pd-catlist-mob", "aria-label": p.title || "Kategoria", value: p.value, onChange: function(e) { p.onChange(e.target.value); },
+      style: Object.assign({}, S.input) },
+      items.map(function(it) { return ce("option", { key: it.id, value: it.id }, it.label + (it.count != null ? " (" + it.count + ")" : "")); })));
+}
+
+// ── Układ: lista kategorii + treść (używaj z <CatList>) ──────────────────────
+export function SplitView(p) {
+  return ce("div", { className: "pd-split" }, p.nav, ce("div", { className: "pd-split-main" }, p.children));
+}
+
+// ── Panel edycji po prawej od tabeli (autozapis w ekranie, tu tylko ramka) ────
+export function SidePanel(p) {
+  return ce("aside", { className: "pd-edit-panel", style: { background: "var(--bg2)", border: "1px solid var(--bd3)", borderRadius: 14, padding: "14px 16px 16px" } },
+    ce("div", { style: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 12 } },
+      ce("div", { style: { minWidth: 0 } },
+        ce("div", { style: { fontSize: 15, fontWeight: 700, color: "var(--t1)", overflowWrap: "anywhere" } }, p.title),
+        p.subtitle ? ce("div", { style: { fontSize: 12, color: "var(--t2)", marginTop: 2 } }, p.subtitle) : null),
+      p.onClose ? ce("button", { type: "button", onClick: p.onClose, "aria-label": "Zamknij", style: { border: "none", background: "none", cursor: "pointer", fontSize: 20, lineHeight: 1, color: "var(--t2)" } }, "\u00D7") : null),
+    React.Children.toArray(p.children));
+}

@@ -42,6 +42,7 @@ const ScreenTasks     = lazyNamed(function(){return import('./components/ScreenT
 const ScreenAdmin     = lazyNamed(function(){return import('./components/ScreenAdmin.jsx');},'ScreenAdmin');
 const ScreenInvoices  = lazyNamed(function(){return import('./components/ScreenInvoices.jsx');},'ScreenInvoices');
 const ScreenWarehouse = lazyNamed(function(){return import('./components/ScreenWarehouse.jsx');},'ScreenWarehouse');
+const ScreenPricing   = lazyNamed(function(){return import('./components/ScreenPricing.jsx');},'ScreenPricing');
 const ScreenFabricBulk = lazyNamed(function(){return import('./components/ScreenFabricBulk.jsx');},'ScreenFabricBulk');
 const ScreenContacts  = lazyNamed(function(){return import('./components/ScreenContacts.jsx');},'ScreenContacts');
 
@@ -456,7 +457,7 @@ export function App(p){
     };
   },[offlineMode]);
 
-  // Załaduj nadpisania tkanin z Katalogu (Magazyn → Katalog) przy starcie.
+  // Załaduj nadpisania tkanin z Cenników (Cenniki → Produkty) przy starcie.
   // Cicho pomijamy błąd — brak nadpisań = ceny bazowe z FABRICS, jak dotychczas.
   React.useEffect(function(){
     sbApi.getCatalogItems().then(primeFabricOverrides).catch(function(){});
@@ -3206,7 +3207,8 @@ export function App(p){
         {id:"mail",      label:"Mail",  icon:"\uD83D\uDCE8"},
         {id:"zadania",   label:"Zadania",icon:"\u2705"},
         {id:"faktury",   label:"Faktury", icon:"\uD83D\uDCB0"},
-        {id:"magazyn",   label:"Magazyn", icon:"\uD83D\uDCE6"}
+        {id:"magazyn",   label:"Magazyn", icon:"\uD83D\uDCE6"},
+        {id:"cenniki",   label:"Cenniki", icon:"\uD83C\uDFF7\uFE0F"}
       ].concat(isSuperAdmin?[{id:"admin",label:"Admin",icon:"\u2699"}]:[]).map(function(tab){
         var active=appMode===tab.id;
         return ce("button",{key:tab.id,
@@ -3270,6 +3272,8 @@ export function App(p){
         ? ce(ScreenInvoices,{prefill:pendingInvoice,onPrefillUsed:function(){setPendingInvoice(null);}})
       : appMode==="magazyn"
         ? ce(ScreenWarehouse,{})
+      : appMode==="cenniki"
+        ? ce(ScreenPricing,{})
       : appMode==="kontrahenci"
         ? ce(ScreenContacts,{})
       : appMode==="admin"

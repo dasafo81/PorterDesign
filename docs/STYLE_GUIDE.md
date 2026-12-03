@@ -40,6 +40,8 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
 | `Panel` | panel z odstępami (np. pasek filtrów) |
 | `Group` | **sekcja formularza jako akordeon**: nagłówek z numerem, tytułem i jednoliniowym podsumowaniem wybranych wartości (liczy się samo z treści sekcji); klik rozwija. Domyślnie rozwinięta tylko pierwsza, jeszcze pusta sekcja. `flat` wyłącza zwijanie. |
 | `PageHeader` | tytuł + podtytuł + akcje |
+| `CatList` + `SplitView` | **pionowa, uporządkowana lista kategorii** po lewej od tabeli (z licznikami; na telefonie zamienia się w `select`). Zamiast rzędu przycisków-kategorii. |
+| `SidePanel` (+ klasy `.pd-edit-split` / `.pd-edit-main`) | panel edycji po prawej od tabeli (klik w wiersz); zapis natychmiast przy zmianie pola, bez przycisku „Zapisz”. Na wąskim ekranie ląduje pod tabelą. |
 | `TabBar` | zakładki podkreślane wewnątrz modułu |
 | `btnCompat` | tylko zgodność wstecz dla starych `btn({...})` — w nowym kodzie użyj `Btn` |
 
@@ -49,12 +51,14 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
   Nigdy rzędy kilkunastu przycisków.
 - **Formularz konfiguracyjny:** kolejne `Group` = akordeon (Wymiary → Napęd → … → Sterowanie), opcje jako `OptChip`,
   zależne pola (kolor, ilość) w ramce pod wybraną opcją. Podsumowanie w nagłówku buduje się samo z pól/przycisków wewnątrz.
+- **Tabela z kategoriami (Magazyn, Cenniki):** `PageHeader` → `SplitView` (`CatList` po lewej) → tabela; klik w wiersz otwiera `SidePanel`
+  z edycją na żywo. Filtry rozwijane (`FilterMenu multi`) nad tabelą, jeśli kategoria ich potrzebuje.
 - **Wiersze listy:** siatka o stałych kolumnach, kolorowy pasek z lewej = stan, akcje po prawej.
 
 ## Stan wdrożenia
 - ✅ ui.jsx; **wszystkie panele wycen** (ProdCard): zasłony/firany, żaluzje, rolety rzymskie i Shadow, karnisze
   (Premium, Somfy, klasyczny, Prestige, Shuttle, dekoracyjny), szyna KS, plisa, tapeta, „inne”/poduszki;
-  Magazyn → Stan i Katalog; menu boczne; wspólne `S.*` w Fakturach, Kontrahentach, imporcie katalogu, modalu e-mail.
+  Magazyn (lista kategorii + panel edycji) i Cenniki (dawny Katalog); menu boczne; wspólne `S.*` w Fakturach, Kontrahentach, imporcie katalogu, modalu e-mail.
 - W ProdCard: `Section` = `Group`, a przyciski wyboru używają `togSt()` / `<Chip>` / `<OptChip>` (bez ciemnych wypełnień).
-- ⏳ Do przepięcia na `Btn` / `Pill` / `FilterMenu`: CRM, Poczta, Zadania, Admin, Szyny KS i Cenniki (zakładki Magazynu),
+- ⏳ Do przepięcia na `Btn` / `Pill` / `FilterMenu`: CRM, Poczta, Zadania, Admin, 
   pozostałe modale (pomieszczenie, szycie, klient).

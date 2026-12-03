@@ -13,7 +13,7 @@ export var CATALOG_FIELDS = [
   { key: "height_cm",      label: "Szerokosc beli (cm)", aliases: ["szerokosc", "szerokosc beli", "szer", "wysokosc", "width", "szerokosc cm"] },
   { key: "composition",    label: "Sklad",               aliases: ["sklad", "skład", "sklad tkaniny", "composition"] },
   { key: "weight_gsm",     label: "Gramatura (g/m2)",    aliases: ["gramatura", "gsm", "waga", "g m2", "weight"] },
-  { key: "belka_price",    label: "Cena belkowa",        aliases: ["belkowa", "cena belkowa", "belka", "cena belka"] },
+  { key: "belka_price",    label: "Cena zakupu hurt netto", aliases: ["belkowa", "cena belkowa", "belka", "cena belka"] },
   { key: "shrinkage_pct",  label: "Kurczliwosc (%)",     aliases: ["kurczliwosc", "skurcz", "shrinkage"] },
   { key: "flame_retardant", label: "Trudnopalna",        bool: true, aliases: ["trudnopalna", "trudnopalne", "fr", "flame retardant"] },
   { key: "soundproof",     label: "Dzwiekoszczelna",     bool: true, aliases: ["dzwiekoszczelna", "dzwiekoszczelne", "soundproof"] }
@@ -22,6 +22,12 @@ export var CATALOG_FIELDS = [
 export var CATALOG_GROUPS = [
   { id: "tkaniny", label: "Tkaniny", defaultUnit: "zł/mb" },
   { id: "tapety",  label: "Tapety",  defaultUnit: "zł/rol" },
+  { id: "szyny",         label: "Szyny",                         defaultUnit: "zł/mb" },
+  { id: "karnisze_dek",  label: "Karnisze dekoracyjne",          defaultUnit: "zł" },
+  { id: "karnisze_el",   label: "Karnisze elektryczne",          defaultUnit: "zł" },
+  { id: "rolety_rz",     label: "Rolety rzymskie — mechanizmy",  defaultUnit: "zł" },
+  { id: "dywany",        label: "Dywany",                        defaultUnit: "zł/m²" },
+  { id: "usluga_szycia", label: "Usługa szycia",                 defaultUnit: "zł" },
   { id: "inne",    label: "Inne / własne", defaultUnit: "zł" }
 ];
 

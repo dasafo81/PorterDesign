@@ -623,6 +623,15 @@ export const sbApi = {
   deleteRailScrap: function(id){
     return sbFetch("DELETE","rail_scraps?id=eq."+id);
   },
+  // Edycja / usuwanie grupy identycznych odcinków (panel Magazyn → Szyny): jedno żądanie na listę id.
+  updateRailScraps: function(ids,data){
+    if(!ids||!ids.length) return Promise.resolve([]);
+    return sbFetch("PATCH","rail_scraps?id=in.("+ids.join(",")+")",data);
+  },
+  deleteRailScraps: function(ids){
+    if(!ids||!ids.length) return Promise.resolve([]);
+    return sbFetch("DELETE","rail_scraps?id=in.("+ids.join(",")+")");
+  },
   // Publiczny link „Do montażu” (tabela montaz_shares, migracja 0075): jeden wiersz na deal.
   // Zapisuje snapshot listy i zwraca token — przy istniejącym wierszu token zostaje ten sam,
   // więc link wklejony wcześniej do kalendarza dalej działa i pokazuje świeże dane.
