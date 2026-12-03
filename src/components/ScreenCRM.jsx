@@ -436,6 +436,7 @@ export function ModalDeal(p){
   var sbilT=useState(null),billMailInvId=sbilT[0],setBillMailInvId=sbilT[1]; // faktura w otwartym mailu
   var sbilS=useState(null),billSettings=sbilS[0],setBillSettings=sbilS[1];
   var sbilEd=useState(null),billEditor=sbilEd[0],setBillEditor=sbilEd[1]; // {invoice, entity} — popup edytora faktury
+  var sbilEdId=useState(null),billEditId=sbilEdId[0],setBillEditId=sbilEdId[1]; // id faktury, której edycja się ładuje
   var sbilK=useState(null),billKsefId=sbilK[0],setBillKsefId=sbilK[1];
   // Wyszukiwarka niepowiązanych faktur (bez deal_id) — do ręcznego podpięcia pod to zlecenie,
   // np. faktur wystawionych zanim istniała ta sekcja albo bez wyboru klienta z CRM.
@@ -1015,6 +1016,19 @@ export function ModalDeal(p){
       w.document.write(html);
       w.document.close();
     }).catch(function(e){setBillErr((e&&e.message)||"Nie udało się otworzyć podglądu.");});
+  }
+
+  // Edycja już wystawionej faktury z karty deala — zawsze dostępna (także po wysłaniu klientowi / do KSeF),
+  // tak samo jak przycisk "Edytuj" w module Faktury. Pobieramy pełny rekord z pozycjami, bo wiersz
+  // z listy ich nie zawiera (zapis zastąpiłby pozycje pustą).
+  function openBillEdit(inv){
+    setBillErr(null);setBillEditId(inv.id);
+    sbApi.getInvoice(inv.id).then(function(full){
+      if(!full)throw new Error("Nie udało się pobrać faktury.");
+      var ent=billEntities.find(function(e){return e.id===full.entity_id;});
+      setBillEditor({entity:ent||{},invoice:full});
+    }).catch(function(e){setBillErr((e&&e.message)||"Nie udało się otworzyć edycji faktury.");})
+      .finally(function(){setBillEditId(null);});
   }
 
   // Znacznik wysłania faktury końcowej (deals.invoice_sent) — zapis od razu, nie dopiero przy "Zapisz"
@@ -2102,6 +2116,10 @@ export function ModalDeal(p){
                       ce("div",{style:{display:"flex",gap:6,flexShrink:0}},
                         ce("button",{onClick:function(){previewBillInvoice(x);},
                           style:btn()},"👁 Podgląd"),
+                        ce("button",{onClick:function(){openBillEdit(x);},disabled:!!billEditId,
+                          title:"Edytuj fakturę (także po wysłaniu klientowi)",
+                          style:btn({opacity:billEditId?0.5:1,cursor:billEditId?"not-allowed":"pointer"})},
+                          billEditId===x.id?"⏳ ...":"✏️ Edytuj"),
                         needKsef?ce("button",{onClick:function(){sendBillToKsef(x);},disabled:!!billKsefId,
                           style:btn({opacity:billKsefId&&billKsefId!==x.id?0.5:1,cursor:billKsefId?"not-allowed":"pointer"})},
                           billKsefId===x.id?"⏳ KSeF...":((x.ksef_status==="error"||x.ksef_status==="offline")?"↻ KSeF":"→ KSeF")):null,
