@@ -274,8 +274,9 @@ export function syncDealDateToGcal(ctx, deal, client, field, calList, opts) {
   if (!start) return Promise.resolve({ missingInstaller: null });
   var primary = (calList.find(function (c) { return c.primary; }) || calList[0] || {}).id || "primary";
   var instId = installerCalendarId(deal, field, calList);
-  var targets = [primary];
-  if (instId && instId !== primary) targets.push(instId);
+  // Montażysta ma własny kalendarz → termin trafia tylko tam, bez kopii w kalendarzu głównym
+  // (dwa wpisy tego samego montażu byłyby dublem). Bez kalendarza montażysty — kalendarz główny.
+  var targets = (instId && instId !== primary) ? [instId] : [primary];
   if (opts.targets && opts.targets.length) targets = opts.targets.slice();
   // Wybrano montażystę, ale nie ma jego kalendarza na liście — wołający musi o tym ostrzec
   var instName = installerNameFor(deal, field);

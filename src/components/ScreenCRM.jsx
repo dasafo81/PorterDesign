@@ -1620,7 +1620,7 @@ export function ModalDeal(p){
     var primaryId=(calList.find(function(c){return c.primary;})||calList[0]||{}).id||"primary";
     var missingInstaller=wantInst&&autoCalId===primaryId&&!calList.some(function(c){return c.id===autoCalId&&c.summary&&c.summary.toLowerCase().indexOf(wantInst.toLowerCase())>=0;})?wantInst:null;
     var isInstallDate=dateField==='delivery_date'||dateField==='delivery_date2'||(!dateField&&!/pomiar|follow/i.test(title||''));
-    setGcalDraft({withMontaz:!!cl&&isInstallDate,canMontaz:!!cl&&isInstallDate,title:title,date:dateVal,timeFrom:hh+":"+mm,timeTo:endHH+":"+endMM,durMin:durMin,addPrimary:true,note:"",calId:calId,saving:false,onSave:onSave||null,pdKey:dateField?dealKey(d.id,dateField):null,missingInstaller:missingInstaller});
+    setGcalDraft({withMontaz:!!cl&&isInstallDate,canMontaz:!!cl&&isInstallDate,title:title,date:dateVal,timeFrom:hh+":"+mm,timeTo:endHH+":"+endMM,durMin:durMin,addPrimary:false,note:"",calId:calId,saving:false,onSave:onSave||null,pdKey:dateField?dealKey(d.id,dateField):null,missingInstaller:missingInstaller});
   }
 
   function submitGcalDraft(){
@@ -1653,7 +1653,7 @@ export function ModalDeal(p){
     var primaryCal=(calList.find(function(c){return c.primary;})||calList[0]||{}).id||"primary";
     var targets=[dft.calId];
     // Kalendarz główny (Pauliny) — tylko gdy zaznaczone; gdy jedzie sam montażysta, można odhaczyć
-    if(dft.calId!==primaryCal&&dft.addPrimary!==false)targets.push(primaryCal);
+    if(dft.calId!==primaryCal&&dft.addPrimary===true)targets.push(primaryCal);
     function postToCalendar(calId,tok){
       return fetch("https://www.googleapis.com/calendar/v3/calendars/"+encodeURIComponent(calId)+"/events",{
         method:"POST",
@@ -2681,7 +2681,7 @@ export function ModalDeal(p){
             var instCal=calList.find(function(c){return c.id===gcalDraft.calId;});
             var labels=[];
             if(instCal&&instCal.id!==primaryCal.id)labels.push(instCal.summary||installerName||gcalDraft.calId);
-            if(!(instCal&&instCal.id!==primaryCal.id)||gcalDraft.addPrimary!==false)labels.push(primaryCal.summary||"primary");
+            if(!(instCal&&instCal.id!==primaryCal.id)||gcalDraft.addPrimary===true)labels.push(primaryCal.summary||"primary");
             return labels.join(" + ");
           })()
         ),
@@ -2693,7 +2693,7 @@ export function ModalDeal(p){
           var primaryCal=(calList.find(function(c){return c.primary;})||calList[0]||{});
           if(!gcalDraft.calId||gcalDraft.calId===primaryCal.id)return null;
           return ce("label",{style:{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"var(--t2)",marginTop:-8,marginBottom:16,cursor:"pointer"}},
-            ce("input",{type:"checkbox",checked:gcalDraft.addPrimary!==false,
+            ce("input",{type:"checkbox",checked:gcalDraft.addPrimary===true,
               onChange:function(ev){var v=ev.target.checked;setGcalDraft(function(d){return Object.assign({},d,{addPrimary:v});});}}),
             "Dodaj też do kalendarza "+(primaryCal.summary||"głównego")
           );
