@@ -4193,8 +4193,15 @@ export function ModalAIValuation(p){
     setLoading(true);
 
     // Pelna historia dla API
-    var apiMessages=newMessages.map(function(m){
+    // Do API trafiaja zalaczniki tylko z ostatniej wiadomosci z plikami (limit rozmiaru zapytania);
+    // starsze zastepuje notatka tekstowa — ich tresc AI zna z wlasnych wczesniejszych odpowiedzi.
+    var lastAttIdx=-1;
+    newMessages.forEach(function(m,mi){if(m.role==="user"&&m.attachments&&m.attachments.length)lastAttIdx=mi;});
+    var apiMessages=newMessages.map(function(m,mi){
       if(m.role==="user"){
+        if(m.attachments&&m.attachments.length&&mi!==lastAttIdx){
+          return{role:"user",content:(m.text||"")+"\n[wcze\u015bniej za\u0142\u0105czono: "+m.attachments.map(function(a){return a.name;}).join(", ")+"]"};
+        }
         if(m.attachments&&m.attachments.length){
           var pts=[];
           m.attachments.forEach(function(att){
@@ -4212,15 +4219,17 @@ export function ModalAIValuation(p){
       return{role:"assistant",content:m.rawText||m.text};
     });
 
+    var reqBody=JSON.stringify({
+      model:"claude-sonnet-5",
+      max_tokens:3000,
+      system:buildSystemPrompt(),
+      messages:apiMessages
+    });
+    if(reqBody.length>250*1024){setError("Wiadomo\u015b\u0107 z za\u0142\u0105cznikami jest zbyt du\u017ca (limit ok. 250 KB). Skr\u00f3\u0107 tre\u015b\u0107 lub wy\u015blij mniejsze pliki.");setLoading(false);return;}
     fetch("/api/claude",{
       method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+(getAccessToken()||"")},
-      body:JSON.stringify({
-        model:"claude-sonnet-5",
-        max_tokens:3000,
-        system:buildSystemPrompt(),
-        messages:apiMessages
-      })
+      body:reqBody
     }).then(function(r){return r.text().then(function(t){try{return JSON.parse(t);}catch(e){return{error:{message:r.status===504?"Asystent odpowiada zbyt d\u0142ugo \u2014 spr\u00f3buj ponownie lub skr\u00f3\u0107 wiadomo\u015b\u0107.":"B\u0142\u0105d serwera AI ("+r.status+"). Spr\u00f3buj ponownie."}};}});}).then(function(d){
       if(d.error){setError(d.error.message||"B\u0142\u0105d API");setLoading(false);return;}
       var textBlock=d.content&&d.content.filter(function(b){return b.type==="text";})[0];var raw=textBlock?textBlock.text:"";
@@ -4233,23 +4242,50 @@ export function ModalAIValuation(p){
   }
 
   // \u2500\u2500 PLIKI \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+  // Limit zapytania do /api/claude to 256 KB (base64 powieksza plik o ~33%), wiec obrazy
+  // zmniejszamy w przegladarce (max 1600 px, JPEG), a PDF-y tylko sprawdzamy.
+  var AI_IMG_BUDGET=170000; // znaki base64 na wszystkie zalaczniki w wiadomosci
+  function compressImage(file,budget,cb){
+    var url=URL.createObjectURL(file);
+    var img=new Image();
+    img.onload=function(){
+      var dim=1600,q=0.82,out="";
+      for(var i=0;i<12;i++){
+        var sc=Math.min(1,dim/Math.max(img.width,img.height));
+        var c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
+        var cx=c.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,c.width,c.height);cx.drawImage(img,0,0,c.width,c.height);
+        out=c.toDataURL("image/jpeg",q).split(",")[1]||"";
+        if(out.length<=budget||dim<500)break;
+        if(q>0.6)q-=0.1;else dim=Math.round(dim*0.8);
+      }
+      URL.revokeObjectURL(url);
+      cb(out.length<=budget?out:null);
+    };
+    img.onerror=function(){URL.revokeObjectURL(url);cb(null);};
+    img.src=url;
+  }
   function handleFiles(files){
-    var arr=Array.prototype.slice.call(files);
-    arr.slice(0,3-attachments.length).forEach(function(file){
+    var room=3-attachments.length;
+    var arr=Array.prototype.slice.call(files).slice(0,Math.max(room,0));
+    var budget=Math.floor(AI_IMG_BUDGET/Math.max(1,attachments.length+arr.length));
+    function add(att){setAttachments(function(prev){return prev.length>=3?prev:prev.concat([att]);});}
+    arr.forEach(function(file){
       var isPdf=file.type==="application/pdf"||file.name.toLowerCase().endsWith(".pdf");
-      var reader=new FileReader();
-      reader.onload=function(ev){
-        setAttachments(function(prev){
-          if(prev.length>=3)return prev;
-          return prev.concat([{
-            name:file.name,
-            mediaType:isPdf?"application/pdf":(file.type||"image/jpeg"),
-            fileType:isPdf?"pdf":"image",
-            data:ev.target.result.split(",")[1]
-          }]);
+      if(isPdf){
+        var reader=new FileReader();
+        reader.onload=function(ev){
+          var data=ev.target.result.split(",")[1]||"";
+          if(data.length>budget){setError("Plik \u201e"+file.name+"\u201d jest za du\u017cy dla asystenta (max ok. "+Math.round(budget*0.75/1024)+" KB). Wy\u015blij go jako zdj\u0119cie/zrzut ekranu lub zmniejsz PDF.");return;}
+          add({name:file.name,mediaType:"application/pdf",fileType:"pdf",data:data});
+        };
+        reader.readAsDataURL(file);
+      }else{
+        compressImage(file,budget,function(data){
+          if(!data){setError("Nie uda\u0142o si\u0119 przetworzy\u0107 pliku \u201e"+file.name+"\u201d lub jest za du\u017cy. Spr\u00f3buj mniejszy obraz.");return;}
+          add({name:file.name,mediaType:"image/jpeg",fileType:"image",data:data});
         });
-      };
-      reader.readAsDataURL(file);
+      }
     });
   }
   function onDrop(e){e.preventDefault();handleFiles(e.dataTransfer.files);}
