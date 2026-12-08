@@ -1269,11 +1269,20 @@ function MailPreview(p){
     .catch(function(){if(win)win.close();alert("B\u0142\u0105d pobierania za\u0142\u0105cznika.");});
   }
 
+  // Załączniki do ZIP-a: wszystkie poza obrazkami faktycznie osadzonymi w treści (cid:) — podpisy, logo.
+  // Sama flaga isInline nie wystarcza: Gmail/Apple Mail oznaczają "inline" także zwykłe PDF-y i zdjęcia.
+  function zipAttachments(mid){
+    var b=bodies[mid];
+    var html=(b&&b.isHtml&&b.content)?String(b.content):"";
+    return (fetchedAtts[mid]||[]).filter(function(a){
+      var cid=a.contentId?String(a.contentId).replace(/^<|>$/g,""):"";
+      return !(a.isInline&&cid&&html&&html.indexOf("cid:"+cid)>=0);
+    });
+  }
   // Pobiera WSZYSTKIE załączniki wiadomości jako jeden plik ZIP.
-  // Pomija obrazki osadzone w treści (podpisy, logo) — te nie są "prawdziwymi" załącznikami.
   // Pliki dociągamy po kolei (Graph throttluje równoległe zapytania), z jednym ponowieniem przy 429.
   function downloadAllAttachments(mid,subject){
-    var list=(fetchedAtts[mid]||[]).filter(function(a){return !a.isInline;});
+    var list=zipAttachments(mid);
     if(!list.length||zipBusy[mid])return;
     function setProg(v){setZipBusy(function(prev){var n=Object.assign({},prev);if(v)n[mid]=v;else delete n[mid];return n;});}
     function fetchOne(att,retry){
@@ -1678,7 +1687,7 @@ function MailPreview(p){
                     ce("span",{style:{fontSize:11,color:"var(--accent)",marginLeft:6,fontWeight:700}},isImg?"\uD83D\uDD0D":"\u2197")
                   );
                 }).concat(
-                  ((fetchedAtts[m.id]||[]).filter(function(a){return !a.isInline;}).length>1)
+                  (zipAttachments(m.id).length>1)
                     ?[ce("div",{key:"zip-all",style:{display:"flex",alignItems:"center",width:"100%"}},
                         ce(Btn,{size:"sm",variant:"outline",icon:"\uD83D\uDCE6",disabled:!!zipBusy[m.id],
                           title:"Pobierz wszystkie za\u0142\u0105czniki jako jeden plik ZIP",
