@@ -575,7 +575,7 @@ function AttachmentsSection(p){
           att.type==="pdfdata"&&att.contentBytes?ce("button",{onClick:function(){previewPdfB64(att.contentBytes);},
             style:{border:"1px solid var(--bd2)",background:"var(--bg2)",borderRadius:12,cursor:"pointer",fontSize:10,fontWeight:700,color:"var(--t2)",padding:"2px 8px"}},"\uD83D\uDC41 Podgl\u0105d"):null,
           att.pending
-            ?ce("span",{style:{fontSize:10,color:"var(--t3)",fontWeight:600}},"generuj\u0119 PDF\u2026")
+            ?ce("span",{style:{fontSize:10,color:"var(--t3)",fontWeight:600}},att.type==="fwd"?"pobieram\u2026":"generuj\u0119 PDF\u2026")
           :att.error
             ?ce("span",{style:{fontSize:10,color:"#e11d48",fontWeight:600}},"b\u0142\u0105d PDF")
           :att.size
@@ -2816,6 +2816,9 @@ export function ScreenMail(p){
     return htmlToPlain(html).length===0;
   }
   var bodyEmpty=isBodyEmpty(body);
+  // Przekazanie dalej: treść własna może być pusta, jeśli jest cytowany oryginał albo załączniki.
+  var canSend=!!toEmail&&!!subject&&(!bodyEmpty||!!quotedHtml||attachments.length>0);
+  var sendHint=!toEmail?"Wpisz adresata":!subject?"Wpisz temat":!canSend?"Wpisz tre\u015b\u0107 wiadomo\u015bci":"";
 
   function handleSaveDraft(){
     if(!toEmail&&!subject&&bodyEmpty)return;
@@ -2839,11 +2842,17 @@ export function ScreenMail(p){
   function forwardOriginalAttachments(mid,bodyHtml){
     var html=String(bodyHtml||"").toLowerCase();
     var failed=[];
+    var LOADING_ID="fwd_loading";
+    function dropLoading(){setAttachments(function(prev){return prev.filter(function(a){return a.id!==LOADING_ID;});});}
+    setAttachments(function(prev){return prev.concat([{id:LOADING_ID,name:"Za\u0142\u0105czniki oryginalnej wiadomo\u015bci",type:"fwd",pending:true}]);});
+    // Pomijamy tylko drobne obrazki osadzone w treści (podpis, logo, piksele śledzące).
+    // Zdjęcia z Apple Mail też są wskazane przez cid: w treści, a trzeba je przekazać dalej.
     function isEmbedded(a){
       if(!a.isInline)return false;
+      if(String(a.contentType||"").indexOf("image/")!==0)return false;
       var cid=String(a.contentId||"").replace(/^<|>$/g,"").toLowerCase();
-      if(cid&&html)return html.indexOf("cid:"+cid)!==-1;
-      return String(a.contentType||"").indexOf("image/")===0; // brak treści do porównania: obrazek inline = podpis
+      var referenced=cid&&html?html.indexOf("cid:"+cid)!==-1:true;
+      return referenced&&(a.size||0)<20480;
     }
     mailGetToken().then(function(tok){
       var useTok=tok||accessToken;
@@ -2871,10 +2880,11 @@ export function ScreenMail(p){
       var fwdAtts=(list||[]).filter(function(a){return a&&a.contentBytes;}).map(function(a){
         return {id:"fwd_"+a.id,name:a.name,size:a.size,type:"fwd",contentBytes:a.contentBytes,contentType:a.contentType||"application/octet-stream"};
       });
-      if(fwdAtts.length)setAttachments(function(prev){return prev.concat(fwdAtts);});
+      setAttachments(function(prev){return prev.filter(function(a){return a.id!==LOADING_ID;}).concat(fwdAtts);});
       if(failed.length)alert("Nie udało się dołączyć: "+failed.join(", ")+".\nMożesz dodać je ręcznie przyciskiem „Dodaj plik”.");
       else if(!fwdAtts.length)alert("Nie znaleziono załączników do dołączenia (wiadomość zawiera tylko obrazki osadzone w treści).");
     }).catch(function(e){
+      dropLoading();
       alert("Nie udało się dołączyć załączników: "+((e&&e.message)||"błąd połączenia")+".\nMożesz dodać je ręcznie przyciskiem „Dodaj plik”.");
     });
   }
@@ -3030,8 +3040,8 @@ export function ScreenMail(p){
   }
 
   function handleSend(){
-    if(!toEmail||!subject||bodyEmpty)return;
-    if(attachments.some(function(a){return a.pending;})){alert("Poczekaj chwil\u0119 \u2014 PDF wyceny jeszcze si\u0119 generuje.");return;}
+    if(!canSend)return;
+    if(attachments.some(function(a){return a.pending;})){alert("Poczekaj chwil\u0119 \u2014 za\u0142\u0105czniki jeszcze si\u0119 przygotowuj\u0105.");return;}
     if(attachments.some(function(a){return a.type==="pdfdata"&&a.error;})&&!window.confirm("Nie uda\u0142o si\u0119 wygenerowa\u0107 PDF wyceny. Wys\u0142a\u0107 bez niego?"))return;
     setSending(true);
     setSendError(null);
@@ -3536,12 +3546,12 @@ export function ScreenMail(p){
   var composerPanel=ce("div",{style:{flex:1,display:"flex",flexDirection:"column",overflowY:"auto",gap:0}},
     ce("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12,gap:10}},
       ce("div",{style:LSML},"Nowa wiadomo\u015b\u0107"),
-      ce("button",{onClick:handleSend,disabled:!toEmail||!subject||bodyEmpty||sending,
+      ce("button",{onClick:handleSend,disabled:!canSend||sending,title:sendHint||undefined,
         style:Object.assign({},BPRIM,{padding:"8px 18px",fontSize:13,flexShrink:0,
           background:justSent?"#059669":sending?"var(--bd2)":"var(--t1)",
           transition:"background .3s",
-          opacity:(!toEmail||!subject||bodyEmpty||sending)?0.6:1,
-          cursor:(!toEmail||!subject||bodyEmpty||sending)?"default":"pointer"})},
+          opacity:(!canSend||sending)?0.6:1,
+          cursor:(!canSend||sending)?"default":"pointer"})},
         sending?"\u2026 Wysy\u0142anie":justSent?"\u2713 Wys\u0142ano!":"\uD83D\uDCEC Wy\u015blij"
       )
     ),
@@ -3650,12 +3660,12 @@ export function ScreenMail(p){
     ),
     ce("div",{style:{display:"flex",gap:8,paddingTop:4,borderTop:"1px solid var(--bd2)"}},
       ce("button",{onClick:handleSaveDraft,disabled:!toEmail&&!subject&&bodyEmpty,style:Object.assign({},BGHOST,{opacity:(!toEmail&&!subject&&bodyEmpty)?0.4:1})},"\uD83D\uDCDD Zapisz roboczy"),
-      ce("button",{onClick:handleSend,disabled:!toEmail||!subject||bodyEmpty||sending,
+      ce("button",{onClick:handleSend,disabled:!canSend||sending,title:sendHint||undefined,
         style:Object.assign({},BPRIM,{flex:1,
           background:justSent?"#059669":sending?"var(--bd2)":"var(--t1)",
           transition:"background .3s",
-          opacity:(!toEmail||!subject||bodyEmpty||sending)?0.6:1,
-          cursor:(!toEmail||!subject||bodyEmpty||sending)?"default":"pointer"})},
+          opacity:(!canSend||sending)?0.6:1,
+          cursor:(!canSend||sending)?"default":"pointer"})},
         sending?"\u2026 Wysy\u0142anie":justSent?"\u2713 Wys\u0142ano!":"\uD83D\uDCEC Wy\u015blij przez Outlook"
       )
     )
