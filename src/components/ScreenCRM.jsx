@@ -80,13 +80,41 @@ export function dealVisitFee(cl,adj){
   return (adj&&adj.ve&&vi>0)?roundTo10(vi):0;
 }
 
-// Wartość deala tak jak na karcie w Kanbanie: wycena (warianty A + prowizja) + montaż, zaokrąglone do 10 zł
-export function dealTotal(cl){
-  if(!cl)return 0;
+// Rabat i koszt wizyty z Podsumowania (pd_adj_<id> w localStorage; App.jsx zapisuje je per klient).
+export function dealAdj(cl){
+  try{return cl?JSON.parse(localStorage.getItem("pd_adj_"+cl.id)||"null"):null;}catch(e){return null;}
+}
+
+// JEDNO źródło kwoty deala — używają go karta w Kanbanie, sumy etapów i karta deala (ModalDeal),
+// więc wszędzie wychodzi ta sama liczba. Reguła zaokrągleń jest taka jak na ofercie / w PDF
+// (App.jsx: Podsumowanie, lib/pdf.js): każdy składnik zaokrąglony do 10 zł osobno, w tej kolejności:
+//   montaż = roundTo10(baza × %) lub roundTo10(kwota)
+//   brutto = roundTo10(baza + montaż)
+//   rabat  = roundTo10(kwota) lub roundTo10(brutto × %)
+//   razem  = roundTo10(brutto − rabat − koszt wizyty)
+// Wcześniej Kanban zaokrąglał raz (baza + niezaokrąglony montaż), przez co potrafił różnić się o 10 zł.
+export function dealPricing(cl,adj){
+  var z={base:0,montaz:0,montazRate:0,gross:0,discount:0,visitFee:0,total:0};
+  if(!cl)return z;
+  if(adj===undefined)adj=dealAdj(cl);
   var base=clientTotal2(cl);
   var fee=parseFloat(cl.install_fee)||0;
-  var add=cl.install_fee_mode==="amount"?fee:(fee>0?base*fee/100:0);
-  return roundTo10(base+add);
+  var isAmount=cl.install_fee_mode==="amount";
+  var montaz=fee>0?(isAmount?roundTo10(fee):roundTo10(base*fee/100)):0;
+  var gross=roundTo10(base+montaz);
+  var discIn=adj?(+String(adj.di).replace(",",".")||0):0;
+  var discount=(adj&&adj.de&&discIn>0)?(adj.dm==="percent"?roundTo10(gross*discIn/100):roundTo10(discIn)):0;
+  var visitFee=dealVisitFee(cl,adj);
+  return {
+    base:base, montaz:montaz, montazRate:(!isAmount&&fee>0)?fee/100:0,
+    gross:gross, discount:discount, visitFee:visitFee,
+    total:gross>0?Math.max(0,roundTo10(gross-discount-visitFee)):0
+  };
+}
+
+// Wartość deala (po rabacie i koszcie wizyty) — to samo, co na karcie w Kanbanie i w karcie deala.
+export function dealTotal(cl){
+  return dealPricing(cl).total;
 }
 
 // Termin z bazy (timestamptz, ISO z strefą) → wartość dla <input type="datetime-local"> w czasie lokalnym.
@@ -488,19 +516,16 @@ export function ModalDeal(p){
 
   var clientName=cl?cl.name:"(brak klienta)";
   var quoteBreak=dealQuoteBreakdown(cl);
-  var montazRateD=cl?(cl.install_fee_mode==="amount"?0:((parseFloat(cl.install_fee)||0)/100)):0;
-  var montazAmountD=cl&&cl.install_fee_mode==="amount"?(parseFloat(cl.install_fee)||0):0;
-  var quoteBezMontazu=roundTo10(quoteBreak.total);
-  var quoteMontazVal=montazAmountD>0?roundTo10(montazAmountD):(montazRateD>0?roundTo10(quoteBreak.total*montazRateD):0);
   // Rabat i koszt wizyty z Podsumowania (App.jsx zapisuje je per klient w localStorage) —
   // wartość zlecenia, zaliczka i marża muszą liczyć się od kwoty po rabacie, tak jak "Razem" w Podsumowaniu.
-  var adjD=null;
-  try{adjD=cl?JSON.parse(localStorage.getItem("pd_adj_"+cl.id)||"null"):null;}catch(e){}
-  var quoteGross=roundTo10(quoteBreak.total+quoteMontazVal);
-  var adjDiscountIn=adjD?(+String(adjD.di).replace(",",".")||0):0;
-  var quoteDiscountVal=(adjD&&adjD.de&&adjDiscountIn>0)?(adjD.dm==="percent"?roundTo10(quoteGross*adjDiscountIn/100):roundTo10(adjDiscountIn)):0;
-  var quoteVisitFeeVal=dealVisitFee(cl,adjD);
-  var clientTotal=Math.max(0,roundTo10(quoteGross-quoteDiscountVal-quoteVisitFeeVal));
+  // Kwotę liczy dealPricing — to samo źródło co karta w Kanbanie, więc obie kwoty są identyczne.
+  var pricing=dealPricing(cl);
+  var montazRateD=pricing.montazRate;
+  var quoteBezMontazu=roundTo10(quoteBreak.total);
+  var quoteMontazVal=pricing.montaz;
+  var quoteDiscountVal=pricing.discount;
+  var quoteVisitFeeVal=pricing.visitFee;
+  var clientTotal=pricing.total;
 
   // Wycena zamrożona przy wystawieniu pierwszej faktury (deals.invoiced_quote, migracja 0065).
   // To ona — a nie bieżąca wycena — jest podstawą rozliczenia, więc późniejsza zmiana
@@ -4321,21 +4346,11 @@ function AssignedAvatars(cp){
 function DealCard(cp){
   var deal=cp.deal; var stage=cp.stage; var index=cp.index;
   var clients=cp.clients; var openDeal=cp.openDeal;
-  var fmtDate=cp.fmtDate; var clientTotal2=cp.clientTotal2;
+  var fmtDate=cp.fmtDate;
   var cl=clients.find(function(c){return String(c.id)===String(deal.client_id);})||null;
   var name=cl?cl.name:"(nieznany)";
-  var baseTotal=cl?clientTotal2(cl):0;
-  var montazRate=cl?(cl.install_fee_mode==="amount"?0:((parseFloat(cl.install_fee)||0)/100)):0;
-  var montazAmount=cl&&cl.install_fee_mode==="amount"?(parseFloat(cl.install_fee)||0):0;
-  var gross=roundTo10(baseTotal+(montazAmount>0?montazAmount:(montazRate>0?baseTotal*montazRate:0)));
-  // Rabat i koszt wizyty z Podsumowania (pd_adj_<id> w localStorage) — ta sama logika co w ModalDeal,
-  // żeby kwota na karcie była aktualna, tj. po rabacie.
-  var adj=null;
-  try{adj=cl?JSON.parse(localStorage.getItem("pd_adj_"+cl.id)||"null"):null;}catch(e){}
-  var adjDiscIn=adj?(+String(adj.di).replace(",",".")||0):0;
-  var discVal=(adj&&adj.de&&adjDiscIn>0)?(adj.dm==="percent"?roundTo10(gross*adjDiscIn/100):roundTo10(adjDiscIn)):0;
-  var visitVal=dealVisitFee(cl,adj);
-  var total=gross>0?Math.max(0,roundTo10(gross-discVal-visitVal)):0;
+  // Ta sama funkcja co w ModalDeal i w sumach etapów (rabat, koszt wizyty, zaokrąglenia) — jedna kwota wszędzie.
+  var total=dealPricing(cl).total;
   // Terminy na karcie zależne od etapu: Pomiar → termin pomiaru; Zamówienie/Realizacja → deadline;
   // Montaż → deadline + termin montażu
   var sid=stage.id;
