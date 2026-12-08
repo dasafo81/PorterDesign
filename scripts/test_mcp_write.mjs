@@ -105,6 +105,9 @@ for (const badC of [{ model: "kosmos" }, { foldType: "x" }, { szerokosc_tasmy: "
   r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Salon", windows: [{ products: [{ type: "firana", par: { wCm: 300, hCm: 270 }, c: badC }] }] }] });
   assert.ok(r.err, JSON.stringify(badC)); assert.equal(writes().length, 0);
 }
+// szyna: liczba sztuk (qty) jest zachowywana
+r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Salon", windows: [{ products: [{ type: "szyna", par: { len: 300, qty: 2 }, c: { ks: "flex" } }] }] }] });
+assert.ok(!r.err, r.text); assert.deepEqual(writes()[0].body.rooms[0].windows[0].products[0].par, { len: 300, qty: 2 });
 // tkaniny spoza katalogu bez fabMan: produkt bez tkaniny + ostrzeżenie
 r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Sypialnia", windows: [{ products: [{ type: "firana", par: { wCm: 219, hCm: 270 }, fabName: "Nieznana" }] }] }] });
 assert.ok(!r.err); assert.equal(r.data.warnings.length, 1); assert.ok(!("fabName" in writes()[0].body.rooms[0].windows[0].products[0]));

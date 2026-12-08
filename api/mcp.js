@@ -453,7 +453,7 @@ const QUOTE_PRODUCTS = {
   firana: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split', 'model', 'foldType', 'szerokosc_tasmy'] },
   zaluzja: { par: ['wCm', 'lCm'], c: ['jt'] },
   roleta: { par: ['wCm', 'hCm'], c: ['rModel'] },
-  szyna: { par: ['len'], c: ['ks'] },
+  szyna: { par: ['len', 'qty'], c: ['ks'] },
 };
 const QUOTE_MAX = { rooms: 20, windows: 20, products: 20 };
 // Opcje o ściśle określonych wartościach (kafelki modelu i rodzaju fałdy w ProdCard).
@@ -544,7 +544,7 @@ const WRITE_TOOLS = [
   },
   {
     name: 'set_client_quote',
-    description: 'Zapisz treść wyceny istniejącego klienta: pomieszczenia > okna > produkty. Produkty: zaslona/firana (par: wCm, hCm; c: mars, split, model = falda | wave | tasma, foldType (dla falda) = pojedyncza | podwojna | potrojna | plaska | studio, szerokosc_tasmy w cm; stare sz = wave | flex nadal działa, ale nie ustawia kafelka modelu), zaluzja (par: wCm, lCm; c: jt), roleta (par: wCm, hCm; c: rModel), szyna (par: len; c: ks = flex | wave). Tkanina: fabName z katalogu (cena i szerokość pobierane z katalogu) albo fabMan = własna cena zł/mb. Ceny wylicza aplikacja. Odmawia nadpisania wyceny, która ma już produkty, chyba że replace_existing = true. Przed zapisem pokaż użytkownikowi planowaną treść.',
+    description: 'Zapisz treść wyceny istniejącego klienta: pomieszczenia > okna > produkty. Produkty: zaslona/firana (par: wCm, hCm; c: mars, split, model = falda | wave | tasma, foldType (dla falda) = pojedyncza | podwojna | potrojna | plaska | studio, szerokosc_tasmy w cm; stare sz = wave | flex nadal działa, ale nie ustawia kafelka modelu), zaluzja (par: wCm, lCm; c: jt), roleta (par: wCm, hCm; c: rModel), szyna (par: len, qty = liczba sztuk; c: ks = flex | wave). Tkanina: fabName z katalogu (cena i szerokość pobierane z katalogu) albo fabMan = własna cena zł/mb. Ceny wylicza aplikacja. Odmawia nadpisania wyceny, która ma już produkty, chyba że replace_existing = true. Przed zapisem pokaż użytkownikowi planowaną treść.',
     inputSchema: { type: 'object', properties: {
       client_id: { type: 'integer' },
       rooms: { type: 'array', description: 'Pomieszczenia', items: { type: 'object', properties: {
