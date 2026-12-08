@@ -1269,15 +1269,10 @@ function MailPreview(p){
     .catch(function(){if(win)win.close();alert("B\u0142\u0105d pobierania za\u0142\u0105cznika.");});
   }
 
-  // Załączniki do ZIP-a: wszystkie poza obrazkami faktycznie osadzonymi w treści (cid:) — podpisy, logo.
-  // Sama flaga isInline nie wystarcza: Gmail/Apple Mail oznaczają "inline" także zwykłe PDF-y i zdjęcia.
+  // Załączniki do ZIP-a = dokładnie to, co widać jako kafelki nad treścią maila.
+  // Nie filtrujemy po isInline/cid: Apple Mail i Gmail oznaczają tak zwykłe zdjęcia i PDF-y.
   function zipAttachments(mid){
-    var b=bodies[mid];
-    var html=(b&&b.isHtml&&b.content)?String(b.content):"";
-    return (fetchedAtts[mid]||[]).filter(function(a){
-      var cid=a.contentId?String(a.contentId).replace(/^<|>$/g,""):"";
-      return !(a.isInline&&cid&&html&&html.indexOf("cid:"+cid)>=0);
-    });
+    return fetchedAtts[mid]||[];
   }
   // Pobiera WSZYSTKIE załączniki wiadomości jako jeden plik ZIP.
   // Pliki dociągamy po kolei (Graph throttluje równoległe zapytania), z jednym ponowieniem przy 429.
@@ -1654,7 +1649,12 @@ function MailPreview(p){
             (loadingAtts[m.id]||(fetchedAtts[m.id]&&fetchedAtts[m.id].length>0))?ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10,padding:"0 4px"}},
               loadingAtts[m.id]
                 ?ce("div",{style:{fontSize:11,color:"var(--t3)",fontStyle:"italic"}},"\u23F3 \u0141adowanie za\u0142\u0105cznik\u00f3w\u2026")
-                :(fetchedAtts[m.id]||[]).map(function(att,j){
+                :(zipAttachments(m.id).length>1?[ce("div",{key:"zip-all",style:{display:"flex",alignItems:"center",gap:10,width:"100%",fontSize:12,color:"var(--t2)"}},
+                    ce("span",null,"\uD83D\uDCCE Za\u0142\u0105czniki: "+zipAttachments(m.id).length),
+                    ce(Btn,{size:"sm",variant:"outline",icon:"\uD83D\uDCE6",disabled:!!zipBusy[m.id],
+                      title:"Pobierz wszystkie za\u0142\u0105czniki jako jeden plik ZIP",
+                      onClick:function(){downloadAllAttachments(m.id,m.subject||head.subject);}},
+                      zipBusy[m.id]?"Pakowanie\u2026 "+zipBusy[m.id]:"Zapisz wszystkie (ZIP)"))]:[]).concat((fetchedAtts[m.id]||[]).map(function(att,j){
                   var isImg=att.contentType&&att.contentType.startsWith("image/");
                   var isPdf=att.contentType&&att.contentType.includes("pdf");
                   var cacheKey=m.id+"__"+att.id;
@@ -1686,15 +1686,7 @@ function MailPreview(p){
                     att.size?ce("span",{style:{color:"var(--t3)",fontSize:10,marginLeft:4}},fmtBytes(att.size)):null,
                     ce("span",{style:{fontSize:11,color:"var(--accent)",marginLeft:6,fontWeight:700}},isImg?"\uD83D\uDD0D":"\u2197")
                   );
-                }).concat(
-                  (zipAttachments(m.id).length>1)
-                    ?[ce("div",{key:"zip-all",style:{display:"flex",alignItems:"center",width:"100%"}},
-                        ce(Btn,{size:"sm",variant:"outline",icon:"\uD83D\uDCE6",disabled:!!zipBusy[m.id],
-                          title:"Pobierz wszystkie za\u0142\u0105czniki jako jeden plik ZIP",
-                          onClick:function(){downloadAllAttachments(m.id,m.subject||head.subject);}},
-                          zipBusy[m.id]?"Pakowanie\u2026 "+zipBusy[m.id]:"Zapisz wszystkie (ZIP)"))]
-                    :[]
-                )
+                }))
             ):null,
             ce("div",{style:narrow?{background:"#fff",overflow:"hidden",minHeight:60,borderTop:"1px solid var(--bd2)"}:{background:"var(--bg2)",borderRadius:10,border:"1px solid var(--bd2)",
               boxShadow:"0 1px 6px rgba(0,0,0,0.08)",overflow:"hidden",minHeight:60}},
