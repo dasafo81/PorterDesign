@@ -7,6 +7,8 @@ import { sbApi } from '../lib/supabase.js';
 import { guessMailServers } from '../lib/imapApi.js';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { RecipientInput, parseRecipientList } from './RecipientInput.jsx';
+import { Btn } from './ui.jsx';
+import { buildZip, base64ToBytes, safeFileName } from '../lib/zip.js';
 import { SYSTEM_TEMPLATES, TEMPLATE_USAGE, HIDDEN_IN_COMPOSE, stripClosingGreeting } from '../lib/mailTemplates.js';
 const ce = React.createElement;
 // Reeksport dla zgodnosci — definicje mieszkaja teraz w MailShared.jsx.
@@ -1024,6 +1026,7 @@ function MailPreview(p){
   // Cache załączników per messageId — pobierane on-demand przy rozwinięciu
   var sfa=us({}),fetchedAtts=sfa[0],setFetchedAtts=sfa[1];
   var sla=us({}),loadingAtts=sla[0],setLoadingAtts=sla[1];
+  var szb=us({}),zipBusy=szb[0],setZipBusy=szb[1];   // messageId → tekst postępu pobierania ZIP-a
   var sae=us({}),attErrors=sae[0],setAttErrors=sae[1];   // messageId → true, gdy pobranie załączników się nie udało
   // Resolved srcDoc per messageId — aktualizowany po załadowaniu obrazków cid:
   var ssd=us({}),resolvedSrcDocs=ssd[0],setResolvedSrcDocs=ssd[1];
@@ -1264,6 +1267,51 @@ function MailPreview(p){
       setTimeout(function(){URL.revokeObjectURL(url);},60000);
     })
     .catch(function(){if(win)win.close();alert("B\u0142\u0105d pobierania za\u0142\u0105cznika.");});
+  }
+
+  // Pobiera WSZYSTKIE załączniki wiadomości jako jeden plik ZIP.
+  // Pomija obrazki osadzone w treści (podpisy, logo) — te nie są "prawdziwymi" załącznikami.
+  // Pliki dociągamy po kolei (Graph throttluje równoległe zapytania), z jednym ponowieniem przy 429.
+  function downloadAllAttachments(mid,subject){
+    var list=(fetchedAtts[mid]||[]).filter(function(a){return !a.isInline;});
+    if(!list.length||zipBusy[mid])return;
+    function setProg(v){setZipBusy(function(prev){var n=Object.assign({},prev);if(v)n[mid]=v;else delete n[mid];return n;});}
+    function fetchOne(att,retry){
+      return mailGetToken().then(function(tok){
+        if(tok&&p.onTokenRefresh)p.onTokenRefresh(tok);
+        return mailFetch("https://graph.microsoft.com/v1.0/me/messages/"+mid+"/attachments/"+att.id,{
+          headers:{"Authorization":"Bearer "+(tok||p.accessToken)}
+        });
+      }).then(function(r){
+        if(r.status===429&&!retry){
+          var wait=Math.max(parseInt(r.headers.get("Retry-After")||"2",10)||2,1)*1000;
+          return new Promise(function(res){setTimeout(res,wait);}).then(function(){return fetchOne(att,true);});
+        }
+        return r.ok?r.json():null;
+      });
+    }
+    var files=[],failed=[];
+    setProg("0/"+list.length);
+    list.reduce(function(chain,att,i){
+      return chain.then(function(){
+        setProg((i+1)+"/"+list.length);
+        return fetchOne(att,false).then(function(data){
+          if(data&&data.contentBytes)files.push({name:att.name||("zalacznik-"+(i+1)),data:base64ToBytes(data.contentBytes)});
+          else failed.push(att.name||"załącznik");
+        }).catch(function(){failed.push(att.name||"załącznik");});
+      });
+    },Promise.resolve()).then(function(){
+      setProg(null);
+      if(!files.length){alert("Nie udało się pobrać załączników.");return;}
+      var blob=buildZip(files);
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement("a");
+      a.href=url;
+      a.download=safeFileName("Załączniki - "+(subject||"wiadomość"),"zalaczniki").slice(0,100)+".zip";
+      document.body.appendChild(a);a.click();document.body.removeChild(a);
+      setTimeout(function(){URL.revokeObjectURL(url);},60000);
+      if(failed.length)alert("Nie udało się pobrać "+failed.length+" z "+list.length+" plików:\n"+failed.join("\n")+"\n\nPozostałe są w archiwum ZIP.");
+    }).catch(function(){setProg(null);alert("Błąd tworzenia archiwum ZIP.");});
   }
 
   function fetchBody(mid,_retry){
@@ -1629,7 +1677,15 @@ function MailPreview(p){
                     att.size?ce("span",{style:{color:"var(--t3)",fontSize:10,marginLeft:4}},fmtBytes(att.size)):null,
                     ce("span",{style:{fontSize:11,color:"var(--accent)",marginLeft:6,fontWeight:700}},isImg?"\uD83D\uDD0D":"\u2197")
                   );
-                })
+                }).concat(
+                  ((fetchedAtts[m.id]||[]).filter(function(a){return !a.isInline;}).length>1)
+                    ?[ce("div",{key:"zip-all",style:{display:"flex",alignItems:"center",width:"100%"}},
+                        ce(Btn,{size:"sm",variant:"outline",icon:"\uD83D\uDCE6",disabled:!!zipBusy[m.id],
+                          title:"Pobierz wszystkie za\u0142\u0105czniki jako jeden plik ZIP",
+                          onClick:function(){downloadAllAttachments(m.id,m.subject||head.subject);}},
+                          zipBusy[m.id]?"Pakowanie\u2026 "+zipBusy[m.id]:"Zapisz wszystkie (ZIP)"))]
+                    :[]
+                )
             ):null,
             ce("div",{style:narrow?{background:"#fff",overflow:"hidden",minHeight:60,borderTop:"1px solid var(--bd2)"}:{background:"var(--bg2)",borderRadius:10,border:"1px solid var(--bd2)",
               boxShadow:"0 1px 6px rgba(0,0,0,0.08)",overflow:"hidden",minHeight:60}},
