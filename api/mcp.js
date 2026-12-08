@@ -449,13 +449,20 @@ const WRITE_ANN = { readOnlyHint: false, destructiveHint: false, openWorldHint: 
 // ── Treść wyceny (set_client_quote) ────────────────────────────────────────
 // Te same typy produktów i pola co w Asystencie AI (src/App.jsx → doSave).
 const QUOTE_PRODUCTS = {
-  zaslona: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split'] },
-  firana: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split'] },
+  zaslona: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split', 'model', 'foldType', 'szerokosc_tasmy'] },
+  firana: { par: ['wCm', 'hCm'], c: ['mars', 'sz', 'split', 'model', 'foldType', 'szerokosc_tasmy'] },
   zaluzja: { par: ['wCm', 'lCm'], c: ['jt'] },
   roleta: { par: ['wCm', 'hCm'], c: ['rModel'] },
   szyna: { par: ['len'], c: ['ks'] },
 };
 const QUOTE_MAX = { rooms: 20, windows: 20, products: 20 };
+// Opcje o ściśle określonych wartościach (kafelki modelu i rodzaju fałdy w ProdCard).
+const QUOTE_ENUMS = {
+  model: ['falda', 'wave', 'tasma'],
+  foldType: ['pojedyncza', 'podwojna', 'potrojna', 'plaska', 'studio'],
+};
+// Opcje liczbowe zapisujemy jako liczby (aplikacja czyta je jak liczby, nie teksty).
+const QUOTE_NUMERIC_C = { szerokosc_tasmy: [1, 50] };
 const TOKEN = /^[\w.\-]{1,40}$/;
 
 function cleanProduct(raw, label, counter, warnings, fabrics) {
@@ -469,8 +476,10 @@ function cleanProduct(raw, label, counter, warnings, fabrics) {
   }
   for (const k of Object.keys(raw.c || {})) {
     if (!def.c.includes(k)) throw new Error(`${label}: nieznana opcja c.${k} (dozwolone ${def.c.join(', ')})`);
+    if (QUOTE_NUMERIC_C[k]) { out.c[k] = V.num(...QUOTE_NUMERIC_C[k])(raw.c[k], `${label} c.${k}`); continue; }
     const v = String(raw.c[k]);
     if (!TOKEN.test(v)) throw new Error(`${label}: nieprawidłowa wartość c.${k}`);
+    if (QUOTE_ENUMS[k] && !QUOTE_ENUMS[k].includes(v)) throw new Error(`${label}: c.${k} musi być jednym z ${QUOTE_ENUMS[k].join(' | ')}`);
     out.c[k] = v;
   }
   if (raw.variant !== undefined) out.variant = V.text(40)(raw.variant, `${label} variant`);
@@ -535,7 +544,7 @@ const WRITE_TOOLS = [
   },
   {
     name: 'set_client_quote',
-    description: 'Zapisz treść wyceny istniejącego klienta: pomieszczenia > okna > produkty. Produkty: zaslona/firana (par: wCm, hCm; c: mars, sz, split), zaluzja (par: wCm, lCm; c: jt), roleta (par: wCm, hCm; c: rModel), szyna (par: len; c: ks = flex | wave). Tkanina: fabName z katalogu (cena i szerokość pobierane z katalogu) albo fabMan = własna cena zł/mb. Ceny wylicza aplikacja. Odmawia nadpisania wyceny, która ma już produkty, chyba że replace_existing = true. Przed zapisem pokaż użytkownikowi planowaną treść.',
+    description: 'Zapisz treść wyceny istniejącego klienta: pomieszczenia > okna > produkty. Produkty: zaslona/firana (par: wCm, hCm; c: mars, split, model = falda | wave | tasma, foldType (dla falda) = pojedyncza | podwojna | potrojna | plaska | studio, szerokosc_tasmy w cm; stare sz = wave | flex nadal działa, ale nie ustawia kafelka modelu), zaluzja (par: wCm, lCm; c: jt), roleta (par: wCm, hCm; c: rModel), szyna (par: len; c: ks = flex | wave). Tkanina: fabName z katalogu (cena i szerokość pobierane z katalogu) albo fabMan = własna cena zł/mb. Ceny wylicza aplikacja. Odmawia nadpisania wyceny, która ma już produkty, chyba że replace_existing = true. Przed zapisem pokaż użytkownikowi planowaną treść.',
     inputSchema: { type: 'object', properties: {
       client_id: { type: 'integer' },
       rooms: { type: 'array', description: 'Pomieszczenia', items: { type: 'object', properties: {

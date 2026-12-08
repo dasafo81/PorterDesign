@@ -97,6 +97,14 @@ assert.equal(prods[1].fabMan, 160); assert.ok(!("fabP" in prods[1]));
 assert.equal(new Set(prods.map((x) => x.id)).size, 3, "unikalne id");
 assert.deepEqual(r.data.warnings, []);
 assert.ok(!("rooms" in r.data.client));
+// model i rodzaj fałdy (kafelki w ProdCard): zapis z liczbową taśmą, bez sz
+r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Salon", windows: [{ products: [{ type: "zaslona", par: { wCm: 300, hCm: 270 }, c: { model: "falda", foldType: "pojedyncza", szerokosc_tasmy: 10, mars: "1.5", split: "equal" }, fabName: "Yita" }] }] }] });
+assert.ok(!r.err, r.text);
+assert.deepEqual(writes()[0].body.rooms[0].windows[0].products[0].c, { model: "falda", foldType: "pojedyncza", szerokosc_tasmy: 10, mars: "1.5", split: "equal" });
+for (const badC of [{ model: "kosmos" }, { foldType: "x" }, { szerokosc_tasmy: "szeroka" }, { szerokosc_tasmy: 500 }]) {
+  r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Salon", windows: [{ products: [{ type: "firana", par: { wCm: 300, hCm: 270 }, c: badC }] }] }] });
+  assert.ok(r.err, JSON.stringify(badC)); assert.equal(writes().length, 0);
+}
 // tkaniny spoza katalogu bez fabMan: produkt bez tkaniny + ostrzeżenie
 r = await call("set_client_quote", { client_id: 5, rooms: [{ name: "Sypialnia", windows: [{ products: [{ type: "firana", par: { wCm: 219, hCm: 270 }, fabName: "Nieznana" }] }] }] });
 assert.ok(!r.err); assert.equal(r.data.warnings.length, 1); assert.ok(!("fabName" in writes()[0].body.rooms[0].windows[0].products[0]));
