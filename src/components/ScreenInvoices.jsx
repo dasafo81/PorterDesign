@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { sbApi, ksefApi } from '../lib/supabase.js';
 import { S } from './ui.jsx';
+import InvoiceDocPanel, { openInvoiceDoc } from './InvoiceDocPanel.jsx';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { InlineEdit, SELLER, hasBuiltinCatalog } from '../constants/data.js';
 import { syncReferralStatements, buildCommissionStatementHtml, DOC_PROWIZJA } from '../lib/referrals.js';
@@ -10,6 +11,10 @@ const ce = React.createElement;
 
 // ── Stałe ──────────────────────────────────────────────────────────────────
 var VAT_RATES = [23, 8, 5, 0, -1]; // -1 = zw
+// Faktury zagraniczne niosą stawki VAT kraju dostawcy (np. DE 19%, CZ 21%) albo 0% (odwrotne obciążenie).
+var VAT_RATES_FOREIGN = [0, 23, 21, 20, 19, 8, 7, 5, -1];
+// Waluty dla faktur kosztowych (dokument w walucie obcej księgujemy w PLN po podanym kursie).
+var CURRENCIES = ["PLN","EUR","USD","GBP","CHF","CZK","SEK","NOK","DKK","HUF","RON","BGN","CNY","TRY"];
 var DOC_TYPES = [
   {id:"vat",      label:"Faktura VAT"},
   {id:"proforma", label:"Faktura Proforma"},
@@ -118,7 +123,7 @@ export function buildCorrectionDraft(orig,prev){
   };
 }
 function fmtVat(r){ return r===-1?"zw":(r+"% VAT"); }
-function fmtMoney(v){ return (+(v||0)).toFixed(2).replace(".",",")+" zł"; }
+function fmtMoney(v,cur){ return (+(v||0)).toFixed(2).replace(".",",")+" "+(cur&&cur!=="PLN"?cur:"zł"); }
 function fmtDate(d){ if(!d)return "—"; var p=d.split("-"); return p[2]+"."+p[1]+"."+p[0]; }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 function addDays(iso,n){
@@ -260,11 +265,15 @@ function ItemRow(p){
       ? ce("div",{style:Object.assign({},inpSm,{textAlign:"center",color:"var(--t3)",background:"var(--bd3)"})},"0% (EKO)")
       : ce("select",{style:inpSm, value:it.vat_rate,
           onChange:function(e){upd("vat_rate",+(e.target.value));}},
-          VAT_RATES.map(function(r){return ce("option",{key:r,value:r},fmtVat(r));})),
+          (function(){
+            var rates=p.vatRates||VAT_RATES;
+            // Stawka zapisana wcześniej, której nie ma na liście, nie może zniknąć z selecta.
+            return (rates.indexOf(+it.vat_rate)<0?rates.concat([+it.vat_rate]):rates);
+          })().map(function(r){return ce("option",{key:r,value:r},fmtVat(r));})),
     // Netto razem
-    ce("div",{style:{fontSize:12,textAlign:"right",color:"var(--t2)"}},fmtMoney(it.line_net)),
+    ce("div",{style:{fontSize:12,textAlign:"right",color:"var(--t2)"}},fmtMoney(it.line_net,p.cur)),
     // Brutto razem
-    ce("div",{style:{fontSize:12,fontWeight:600,textAlign:"right",color:"var(--t1)"}},fmtMoney(it.line_gross)),
+    ce("div",{style:{fontSize:12,fontWeight:600,textAlign:"right",color:"var(--t1)"}},fmtMoney(it.line_gross,p.cur)),
     // Usuń
     ce("button",{onClick:function(){onRemove(idx);},
       style:{border:"none",background:"none",color:"var(--t3)",cursor:"pointer",fontSize:16,padding:0,lineHeight:1}},"\u00D7")
@@ -301,7 +310,7 @@ export function InvoiceEditor(p){
     // eliminuje możliwość rozjazdu netto/brutto, bo calcLine z vat_rate=0 zawsze daje
     // line_gross===line_net, niezależnie od tego, w które pole (netto czy brutto)
     // ktoś wpisze kwotę.
-    var vr=docType==="eko"?0:defaultVat;
+    var vr=(docType==="eko"||isForeign)?0:defaultVat;
     var n=calcLine(0,1,vr);
     return Object.assign({name:"",quantity:1,unit:settings.default_unit||"szt",unit_net:0,vat_rate:vr},n,{position:1,pkwiu:""});
   }
@@ -364,6 +373,16 @@ export function InvoiceEditor(p){
   var [postalLoading,setPostalLoading]=useState(false);
   var [buyerCity,setBuyerCity]=useState(initContractor?(initContractor.city||""):(initInv.buyer_city||""));
   var [buyerEmail,setBuyerEmail]=useState(initContractor?(initContractor.email||""):(initInv.buyer_email||""));
+  // Dostawca zagraniczny / spoza KSeF: waluta + kurs do PLN, kraj, numer VAT zamiast NIP.
+  // Kwoty pozycji wpisujemy w walucie dokumentu; sumy w nagłówku (total_*) zapisujemy w PLN.
+  var [isForeign,setIsForeign]=useState(!!(initContractor&&initContractor.foreign)||(direction==="zakup"&&!!initInv.currency&&initInv.currency!=="PLN"));
+  var [country,setCountry]=useState(initContractor?(initContractor.country||""):"");
+  var [currency,setCurrency]=useState(direction==="zakup"&&initInv.currency?initInv.currency:"PLN");
+  var [rate,setRate]=useState(initInv.exchange_rate?String(initInv.exchange_rate).replace(".",","):"");
+  // Dokument źródłowy (PDF/skan): zapisany przy fakturze + ewentualna zmiana w tej sesji edycji.
+  var savedDoc=initInv.doc_file_path?{path:initInv.doc_file_path,name:initInv.doc_file_name||"dokument",type:initInv.doc_file_type||"",size:initInv.doc_file_size||0}:null;
+  var [docFile,setDocFile]=useState(null);
+  var [docRemoved,setDocRemoved]=useState(false);
   var [clientId,setClientId]=useState(initInv.client_id||null);
   var [dealId,setDealId]=useState(initInv.deal_id||null);
   // Faktura zakupowa -> zlecenie: deal_id istnieje w schemacie od migracji 0001,
@@ -722,6 +741,12 @@ export function InvoiceEditor(p){
   var hdrNet=isCorrection?round2(totalNet-beforeNet):totalNet;
   var hdrVat=isCorrection?round2(totalVat-beforeVat):totalVat;
   var hdrGross=isCorrection?round2(totalGross-beforeGross):totalGross;
+  // Waluta dokumentu (tylko faktury kosztowe). Poza PLN pozycje są w tej walucie, a nagłówek w PLN.
+  var curCode=direction==="zakup"?currency:"PLN";
+  var isFx=curCode!=="PLN";
+  var rateNum=isFx?(parseFloat(String(rate).replace(",","."))||0):1;
+  var fm=function(v){return fmtMoney(v,curCode);};
+  var toPln=function(v){return round2((+v||0)*rateNum);};
   // Czy cokolwiek się zmieniło względem stanu "przed" (pozycje albo dane nabywcy).
   function correctionChanged(){
     if(!isCorrection) return true;
@@ -802,6 +827,7 @@ export function InvoiceEditor(p){
 
   function validate(){
     if(!buyerName.trim()) return direction==="zakup"?"Brak nazwy sprzedawcy (kontrahenta)":"Brak nazwy nabywcy";
+    if(isFx&&!(rateNum>0)) return "Podaj kurs waluty "+curCode+" do PLN (np. kurs średni NBP z dnia poprzedzającego wystawienie faktury)";
     if(direction!=="zakup"&&nipChecksumBad(buyerNip)) return "NIP nabywcy ("+String(buyerNip).trim()+") ma błędną sumę kontrolną — sprawdź, czy nie ma literówki. KSeF odrzuci taką fakturę.";
     // Proforma i EKO (niezależnie od kierunku) mają własną automatyczną numerację.
     // Ręczny numer pozostaje wymagany wyłącznie dla rzeczywistej faktury zakupowej
@@ -864,6 +890,17 @@ export function InvoiceEditor(p){
         }
     };
     if(isZakupDir&&docType!=="proforma"&&docType!=="eko") header.number=purchaseNumber.trim();
+    if(isZakupDir){
+      header.currency=curCode;
+      if(isFx){
+        // Nagłówek w PLN (spójne sumy kosztów), oryginał w walucie dokumentu osobno.
+        header.total_net=toPln(hdrNet); header.total_vat=toPln(hdrVat); header.total_gross=toPln(hdrGross);
+        header.exchange_rate=rateNum; header.foreign_total_gross=hdrGross;
+      } else if(initInv.exchange_rate||initInv.foreign_total_gross){
+        header.exchange_rate=null; header.foreign_total_gross=null;
+      }
+      if(isForeign) header.seller_snapshot=Object.assign({},header.seller_snapshot,{foreign:true,country:country.trim()});
+    }
     // Pola korekty wysyłamy WYŁĄCZNIE dla korekty — zwykłe faktury działają także przed uruchomieniem migracji 0070.
     if(isCorrection){
       header.doc_type="korekta"; header.direction="sprzedaz";
@@ -961,6 +998,28 @@ export function InvoiceEditor(p){
         }).then(function(data){return data&&data[0]?data[0].id:null;}).catch(function(){return null;})
       : Promise.resolve(contactId||null);
 
+    // Dokument źródłowy: wgrywamy PRZED zapisem nagłówka, na id faktury (dla nowej — wygenerowane
+    // po stronie klienta), dzięki czemu nagłówek zapisuje się jednym żądaniem razem ze ścieżką pliku.
+    var newInvoiceId=null, uploadedDoc=null, headerSaved=false;
+    if(isNew){
+      newInvoiceId=(window.crypto&&window.crypto.randomUUID)?window.crypto.randomUUID()
+        :"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16);});
+      header.id=newInvoiceId;
+    }
+    function uploadDocStep(){
+      if(!isZakupDir) return Promise.resolve();
+      if(docFile){
+        return sbApi.uploadInvoiceDoc(selfId||newInvoiceId,docFile).then(function(m){
+          uploadedDoc=m;
+          header.doc_file_path=m.path; header.doc_file_name=m.name; header.doc_file_type=m.type; header.doc_file_size=m.size;
+        });
+      }
+      if(docRemoved&&savedDoc){
+        header.doc_file_path=null; header.doc_file_name=null; header.doc_file_type=null; header.doc_file_size=null;
+      }
+      return Promise.resolve();
+    }
+
     contactPromise.then(function(_cid){
       if(_cid)header.contact_id=_cid;
       return numberPromise;
@@ -969,6 +1028,7 @@ export function InvoiceEditor(p){
       // dokument z numerem KSeF). W pozostalych przypadkach reserveNumber/kontrola
       // recznego numeru zwracaja gotowy, sprawdzony ciag znakow.
       if(nr!==null) header.number=nr;
+      return uploadDocStep().then(function(){
       var prom;
       if(isNew){
         // Zwykła faktura zakupowa: numer nadaje dostawca i zapisujemy ją jako otrzymaną.
@@ -978,7 +1038,11 @@ export function InvoiceEditor(p){
         prom=sbApi.updateInvoice(p.invoice.id,header).then(function(){return {id:p.invoice.id};});
       }
       return prom;
+      });
     }).then(function(inv){
+      headerSaved=true;
+      // Zastąpiony albo usunięty plik czyścimy dopiero po udanym zapisie nagłówka.
+      if(savedDoc&&(uploadedDoc||docRemoved)) sbApi.deleteInvoiceDoc(savedDoc.path).catch(function(e){console.error("[invoice] usuwanie starego dokumentu",e);});
       var invId=inv.id||inv[0]&&inv[0].id;
       // effItems (policzone wyżej) ma VAT już wyzerowany dla EKO — jedno źródło prawdy
       // zarówno dla sumy pokazywanej na ekranie, jak i dla zapisu (bez rozjazdu jak wcześniej).
@@ -1014,7 +1078,11 @@ export function InvoiceEditor(p){
     .catch(function(e){
       setBusy(false);
       var m=String(e&&e.message||"");
-      if(isCorrection&&/correction_|corrected_position|corrects_invoice/.test(m))
+      // Nagłówek się nie zapisał, a plik już leży w Storage — sprzątamy, żeby nie zostawiać sierot.
+      if(uploadedDoc&&!headerSaved) sbApi.deleteInvoiceDoc(uploadedDoc.path).catch(function(){});
+      if(/doc_file_|exchange_rate|foreign_total_gross|invoice-docs|bucket/i.test(m))
+        setErr("Baza nie ma jeszcze obsługi dokumentów faktur — uruchom migrację 0082_invoice_source_docs.sql w Supabase (SQL Editor) i spróbuj ponownie. ("+m+")");
+      else if(isCorrection&&/correction_|corrected_position|corrects_invoice/.test(m))
         setErr("Baza nie ma jeszcze pól korekt — uruchom migrację 0070_invoice_corrections.sql w Supabase (SQL Editor) i spróbuj ponownie. ("+m+")");
       else setErr(m||"Błąd zapisu");
     });
@@ -1124,8 +1192,35 @@ export function InvoiceEditor(p){
             PAYMENT_METHODS.map(function(m){return ce("option",{key:m,value:m},m);})),
           ce("label",{style:{display:"flex",alignItems:"center",gap:6,fontSize:13,color:"var(--t2)",cursor:"pointer",userSelect:"none",whiteSpace:"nowrap"}},
             ce("input",{type:"checkbox",checked:kasowa,onChange:function(e){setKasowa(e.target.checked);},style:{width:15,height:15,cursor:"pointer"}}),
-            "Metoda kasowa")))
+            "Metoda kasowa"))),
+      // Waluta dokumentu — tylko faktury kosztowe (sprzedaż zawsze w PLN).
+      direction==="zakup"&&ce("div",{style:{marginTop:12}},
+        ce("span",{style:label},"Waluta dokumentu"),
+        ce("div",{style:{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}},
+          ce("select",{style:Object.assign({},inp,{maxWidth:120}),value:currency,
+            onChange:function(e){setCurrency(e.target.value);}},
+            CURRENCIES.map(function(c){return ce("option",{key:c,value:c},c);})),
+          isFx&&ce("div",{style:{display:"flex",alignItems:"center",gap:8}},
+            ce("span",{style:{fontSize:13,color:"var(--t2)",whiteSpace:"nowrap"}},"1 "+curCode+" ="),
+            ce("input",{style:Object.assign({},inp,{width:110,textAlign:"right"}),value:rate,inputMode:"decimal",placeholder:"4,2500",
+              onChange:function(e){setRate(e.target.value.replace(/[^0-9.,]/g,""));}}),
+            ce("span",{style:{fontSize:13,color:"var(--t2)"}},"PLN"))),
+        isFx&&ce("div",{style:{fontSize:11,color:"var(--t2)",marginTop:6,lineHeight:1.5}},
+          "Pozycje poniżej wpisz w "+curCode+" (tak jak na dokumencie). Do kosztów w aplikacji trafi kwota przeliczona na PLN po tym kursie"
+          +(rateNum>0?" \u2014 teraz "+fmtMoney(toPln(hdrGross))+" brutto.":". Wpisz kurs (np. średni NBP z dnia poprzedzającego wystawienie)."))
+      )
     ),
+
+    // ── SEKCJA: Dokument od dostawcy (PDF / skan) — faktury spoza KSeF i zagraniczne ──
+    direction==="zakup"&&ce(InvoiceDocPanel,{
+      saved:savedDoc, pending:docFile, removed:docRemoved,
+      onPick:function(f){setDocFile(f);setDocRemoved(false);},
+      onRemove:function(){
+        if(docFile){setDocFile(null);}      // wycofanie świeżo wybranego pliku
+        else {setDocRemoved(true);}         // zapisany plik zniknie przy zapisie faktury
+      },
+      hint:"Plik zapisze się razem z fakturą i będzie dostępny z listy wydatków (ikona spinacza). Faktury z KSeF pobierają się same \u2014 ten panel jest dla dokumentów spoza KSeF."
+    }),
 
     // ── SEKCJA: Nabywca / Sprzedawca (zależnie od kierunku) ──
     ce("div",{style:card},
@@ -1250,25 +1345,38 @@ export function InvoiceEditor(p){
         )
       ),
 
+      direction==="zakup"&&ce("label",{style:{display:"flex",alignItems:"center",gap:8,fontSize:13,color:"var(--t1)",cursor:"pointer",userSelect:"none",marginBottom:10}},
+        ce("input",{type:"checkbox",checked:isForeign,style:{width:15,height:15,cursor:"pointer"},
+          onChange:function(e){
+            var v=e.target.checked;
+            setIsForeign(v);
+            if(v){
+              if(currency==="PLN") setCurrency("EUR");
+              // Puste, jeszcze nieruszone pozycje: zagraniczny dostawca zwykle bez polskiego VAT (0%).
+              setItems(function(prev){return prev.map(function(it){return (!it.name&&!(+it.unit_net)&&!(+it.line_gross))?Object.assign({},it,{vat_rate:0}):it;});});
+            } else if(currency!=="PLN"){ setCurrency("PLN"); setRate(""); }
+          }}),
+        "Dostawca zagraniczny (bez NIP / bez KSeF)"),
       ce("div",{style:{display:"flex",gap:8,marginBottom:10}},
         ce("div",{style:{flex:1}},
-          ce("span",{style:label},direction==="zakup"?"NIP sprzedawcy":"NIP nabywcy"),
-          ce("input",{style:inp,value:buyerNip,placeholder:"0000000000",
+          ce("span",{style:label},direction==="zakup"?(isForeign?"Numer VAT / podatkowy":"NIP sprzedawcy"):"NIP nabywcy"),
+          ce("input",{style:inp,value:buyerNip,placeholder:isForeign?"np. DE123456789":"0000000000",
             onChange:function(e){setBuyerNip(e.target.value);},
-            onKeyDown:function(e){if(e.key==="Enter")lookupNip();}})),
-        ce("button",{
+            onKeyDown:function(e){if(e.key==="Enter"&&!isForeign)lookupNip();}})),
+        !isForeign&&ce("button",{
           onClick:lookupNip, disabled:nipLoading,
           style:Object.assign({},btnSecondary,{alignSelf:"flex-end",whiteSpace:"nowrap"})
         },nipLoading?"\u23F3 Szukam...":"\uD83D\uDD0D Pobierz z GUS")
       ),
       fldRow("Nazwa",ce("input",{style:inp,value:buyerName,placeholder:direction==="zakup"?"Pełna nazwa dostawcy":"Pełna nazwa firmy / imię nazwisko",onChange:function(e){setBuyerName(e.target.value);}})),
       fldRow("Adres",ce("input",{style:inp,value:buyerAddr,placeholder:"ul. Kwiatowa 1",onChange:function(e){setBuyerAddr(e.target.value);}})),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"120px 44px 1fr",gap:10,marginBottom:10,marginLeft:"150px"}},
-        ce("input",{style:inp,value:buyerPostal,placeholder:"00-000",onChange:function(e){setBuyerPostal(e.target.value);}}),
-        ce("button",{type:"button",title:"Znajdź kod pocztowy dla adresu (rejestr GUGiK)",disabled:postalLoading,
+      ce("div",{style:{display:"grid",gridTemplateColumns:isForeign?"120px 1fr":"120px 44px 1fr",gap:10,marginBottom:10,marginLeft:"150px"}},
+        ce("input",{style:inp,value:buyerPostal,placeholder:isForeign?"Kod":"00-000",onChange:function(e){setBuyerPostal(e.target.value);}}),
+        !isForeign&&ce("button",{type:"button",title:"Znajdź kod pocztowy dla adresu (rejestr GUGiK)",disabled:postalLoading,
           onClick:function(){lookupPostal(buyerAddr,buyerCity,false);},
           style:Object.assign({},btnSecondary,{padding:0,fontSize:15,opacity:postalLoading?0.5:1})},postalLoading?"\u2026":"\uD83D\uDD0D"),
         ce("input",{style:inp,value:buyerCity,placeholder:"Miasto",onChange:function(e){setBuyerCity(e.target.value);}})),
+      isForeign&&fldRow("Kraj",ce("input",{style:inp,value:country,placeholder:"np. Niemcy, Włochy, Chiny",onChange:function(e){setCountry(e.target.value);}})),
       fldRow("E-mail",ce("input",{style:inp,value:buyerEmail,type:"email",placeholder:"klient@email.pl",onChange:function(e){setBuyerEmail(e.target.value);}}))
     ),
 
@@ -1284,13 +1392,13 @@ export function InvoiceEditor(p){
             ce("div",null,b.name),
             ce("div",{style:{textAlign:"right"}},String(b.quantity).replace(".",",")),
             ce("div",{style:{textAlign:"right"}},fmtVat(b.vat_rate)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(b.line_net)),
-            ce("div",{style:{textAlign:"right",fontWeight:600}},fmtMoney(b.line_gross)));
+            ce("div",{style:{textAlign:"right"}},fm(b.line_net)),
+            ce("div",{style:{textAlign:"right",fontWeight:600}},fm(b.line_gross)));
         }),
         ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 60px 70px 90px 90px",gap:6,fontSize:12,fontWeight:700,color:"var(--t1)",borderTop:"1px solid var(--bd3)",marginTop:4,paddingTop:4}},
           ce("div",null,"Razem przed korektą"),ce("div"),ce("div"),
-          ce("div",{style:{textAlign:"right"}},fmtMoney(beforeNet)),
-          ce("div",{style:{textAlign:"right"}},fmtMoney(beforeGross)))
+          ce("div",{style:{textAlign:"right"}},fm(beforeNet)),
+          ce("div",{style:{textAlign:"right"}},fm(beforeGross)))
       ),
 
       // Nagłówki kolumn
@@ -1301,7 +1409,7 @@ export function InvoiceEditor(p){
       ),
 
       items.map(function(it,i){
-        return ce(ItemRow,{key:i,item:it,idx:i,onChange:updateItem,onRemove:removeItem,vatLocked:docType==="eko"});
+        return ce(ItemRow,{key:i,item:it,idx:i,onChange:updateItem,onRemove:removeItem,vatLocked:docType==="eko",cur:curCode,vatRates:isForeign?VAT_RATES_FOREIGN:VAT_RATES});
       }),
 
       ce("button",{onClick:addItem,
@@ -1313,11 +1421,11 @@ export function InvoiceEditor(p){
         ce("span",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.06em"}},"\uD83C\uDFF7\uFE0F Rabat kwotowy"),
         ce("input",{style:Object.assign({},inpSm,{width:110,textAlign:"right"}),value:discountInput,inputMode:"decimal",placeholder:"0,00",
           onChange:function(e){setDiscountInput(e.target.value);}}),
-        ce("span",{style:{fontSize:12,color:"var(--t3)"}},"zł brutto"),
+        ce("span",{style:{fontSize:12,color:"var(--t3)"}},(isFx?curCode:"zł")+" brutto"),
         ce("button",{onClick:applyDiscount,disabled:discountVal<=0||items.length===0,
           style:Object.assign({},btnSecondary,{fontSize:12,padding:"6px 14px"},(discountVal<=0||items.length===0)?{opacity:0.5,cursor:"not-allowed"}:{})},"Zastosuj"),
         discountVal>0&&discountVal<totalGross
-          ?ce("span",{style:{fontSize:11,color:"var(--t3)"}},"po rabacie: "+fmtMoney(totalGross-discountVal))
+          ?ce("span",{style:{fontSize:11,color:"var(--t3)"}},"po rabacie: "+fm(totalGross-discountVal))
           :null
       ),
 
@@ -1327,9 +1435,9 @@ export function InvoiceEditor(p){
           totalsPerRate.map(function(r){
             return ce("div",{key:r.vat_rate,style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,fontSize:12,color:"var(--t2)"}},
               ce("div",{style:{textAlign:"right"}},fmtVat(r.vat_rate)),
-              ce("div",{style:{textAlign:"right"}},fmtMoney(r.net)),
-              ce("div",{style:{textAlign:"right"}},fmtMoney(r.vat)),
-              ce("div",{style:{textAlign:"right"}},fmtMoney(r.gross))
+              ce("div",{style:{textAlign:"right"}},fm(r.net)),
+              ce("div",{style:{textAlign:"right"}},fm(r.vat)),
+              ce("div",{style:{textAlign:"right"}},fm(r.gross))
             );
           }),
           ce("div",{style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,fontSize:11,color:"var(--t3)",marginBottom:4,marginTop:2}},
@@ -1340,24 +1448,30 @@ export function InvoiceEditor(p){
           ),
           ce("div",{style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,borderTop:"2px solid var(--t1)",paddingTop:6,fontWeight:700,fontSize:14,color:"var(--t1)"}},
             ce("div",{style:{textAlign:"right"}},isCorrection?"PO":"SUMA"),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(totalNet)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(totalVat)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(totalGross))
+            ce("div",{style:{textAlign:"right"}},fm(totalNet)),
+            ce("div",{style:{textAlign:"right"}},fm(totalVat)),
+            ce("div",{style:{textAlign:"right"}},fm(totalGross))
+          ),
+          isFx&&ce("div",{style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,fontSize:12,color:"var(--t2)",paddingTop:4}},
+            ce("div",{style:{textAlign:"right"}},"w PLN"),
+            ce("div",{style:{textAlign:"right"}},rateNum>0?fmtMoney(toPln(totalNet)):"\u2014"),
+            ce("div",{style:{textAlign:"right"}},rateNum>0?fmtMoney(toPln(totalVat)):"\u2014"),
+            ce("div",{style:{textAlign:"right",fontWeight:700}},rateNum>0?fmtMoney(toPln(totalGross)):"\u2014")
           ),
           isCorrection&&ce("div",{style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,fontSize:12,color:"var(--t3)",paddingTop:4}},
             ce("div",{style:{textAlign:"right"}},"PRZED"),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(beforeNet)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(beforeVat)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(beforeGross))
+            ce("div",{style:{textAlign:"right"}},fm(beforeNet)),
+            ce("div",{style:{textAlign:"right"}},fm(beforeVat)),
+            ce("div",{style:{textAlign:"right"}},fm(beforeGross))
           ),
           isCorrection&&ce("div",{style:{display:"grid",gridTemplateColumns:"80px 110px 110px 120px",gap:10,borderTop:"2px solid var(--pink)",paddingTop:6,fontWeight:700,fontSize:14,color:hdrGross<0?"var(--red)":"var(--t1)"}},
             ce("div",{style:{textAlign:"right"}},"RÓŻNICA"),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(hdrNet)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(hdrVat)),
-            ce("div",{style:{textAlign:"right"}},fmtMoney(hdrGross))
+            ce("div",{style:{textAlign:"right"}},fm(hdrNet)),
+            ce("div",{style:{textAlign:"right"}},fm(hdrVat)),
+            ce("div",{style:{textAlign:"right"}},fm(hdrGross))
           ),
           isCorrection&&hdrGross!==0&&ce("div",{style:{fontSize:11,color:"var(--t3)"}},
-            hdrGross<0?"Korekta in minus \u2014 zwrot / obniżenie należności o "+fmtMoney(-hdrGross):"Korekta in plus \u2014 dopłata "+fmtMoney(hdrGross))
+            hdrGross<0?"Korekta in minus \u2014 zwrot / obniżenie należności o "+fm(-hdrGross):"Korekta in plus \u2014 dopłata "+fm(hdrGross))
         )
       )
     ),
@@ -2396,7 +2510,7 @@ function InvoiceList(p){
       ce("div",{style:{overflowX:"auto",WebkitOverflowScrolling:"touch"}},
         ce("div",{style:{minWidth:1050}},
       // Nagłówek tabeli
-      ce("div",{style:{display:"grid",gridTemplateColumns:"110px 130px minmax(180px,1fr) 95px 100px 90px 130px 140px 100px 90px 90px",gap:6,padding:"10px 14px",borderBottom:"1px solid var(--bd2)",background:"var(--bg)",width:"100%"}},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"110px 130px minmax(180px,1fr) 95px 100px 90px 130px 140px 100px 90px 120px",gap:6,padding:"10px 14px",borderBottom:"1px solid var(--bd2)",background:"var(--bg)",width:"100%"}},
         ["Numer","Typ","Kontrahent","Data","Termin pł.","Płatność","Brutto / Netto","Zapłacono","Zatwierdzono","Status",""].map(function(h,i){
           return ce("div",{key:i,style:{fontSize:10,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.05em",textAlign:i===2?"left":(i>=7?"center":"right")}},h);
         })
@@ -2475,7 +2589,7 @@ function InvoiceList(p){
             if(e&&e.detail===0) return;
             (inv.ksef_number||inv.status==="issued")?(p.onView&&p.onView(inv)):p.onEdit(inv);
           },
-          style:{display:"grid",gridTemplateColumns:"110px 130px minmax(180px,1fr) 95px 100px 90px 130px 140px 100px 90px 90px",gap:6,padding:"11px 14px",
+          style:{display:"grid",gridTemplateColumns:"110px 130px minmax(180px,1fr) 95px 100px 90px 130px 140px 100px 90px 120px",gap:6,padding:"11px 14px",
             borderBottom:"1px solid var(--bd3)",cursor:isBusy?"wait":"pointer",transition:"background .12s",
             background:rowBg,width:"100%",opacity:isBusy?0.6:1,
             boxShadow:isPaidRow?"inset 3px 0 0 var(--gr)":"none"},
@@ -2507,7 +2621,9 @@ function InvoiceList(p){
             (+inv.total_gross||0)===0
               ? ce("div",{style:{fontSize:13,fontWeight:700,color:"var(--amber)"},title:"Zerowa kwota — sprawdź pozycje faktury"},"⚠ "+fmtMoney(inv.total_gross))
               : ce("div",{style:{fontSize:13,fontWeight:700,color:isPaidRow?"var(--grd)":"var(--t1)"}},fmtMoney(inv.total_gross)),
-            ce("div",{style:{fontSize:10,color:"var(--t3)"}},"netto "+fmtMoney(inv.total_net))
+            ce("div",{style:{fontSize:10,color:"var(--t3)"}},"netto "+fmtMoney(inv.total_net)),
+            (inv.currency&&inv.currency!=="PLN"&&inv.foreign_total_gross!=null)&&ce("div",{style:{fontSize:10,color:"var(--violet)",fontWeight:600},
+              title:"Kwota na dokumencie, przeliczona po kursie "+(inv.exchange_rate||"?")},fmtMoney(inv.foreign_total_gross,inv.currency))
           ),
           payControl(),
           inv.ksef_number
@@ -2521,6 +2637,12 @@ function InvoiceList(p){
             isOverdue&&ce("div",{style:{fontSize:9,fontWeight:700,color:"var(--red)",marginTop:3}},"⚠ termin minął")
           ),
           ce("div",{style:{textAlign:"right",display:"flex",gap:2,justifyContent:"flex-end"}},
+            // Dokument źródłowy (PDF/skan) faktury spoza KSeF — otwiera plik z prywatnego Storage.
+            inv.doc_file_path&&ce("button",{
+              onClick:function(e){e.stopPropagation();openInvoiceDoc(inv.doc_file_path).catch(function(err){alert("Nie udało się otworzyć dokumentu: "+(err&&err.message||err));});},
+              title:"Otwórz dokument: "+(inv.doc_file_name||"plik faktury"),
+              style:{border:"none",background:"none",color:"var(--violet)",cursor:"pointer",fontSize:14,padding:"2px 4px"}
+            },"📎"),
             // Dodaj sprzedawcę z faktury zakupowej do bazy kontrahentów (bez przepisywania NIP).
             // Widoczne tylko gdy faktura nie jest jeszcze powiązana z kontrahentem.
             (isPurchase&&!inv.contact_id&&(snap.name||snap.nip||inv.buyer_name)&&p.onAddContact)&&ce("button",{
@@ -3520,6 +3642,7 @@ export function ScreenInvoices(p){
     }
     sbApi.deleteInvoice(id)
       .then(function(){
+        if(inv&&typeof inv==="object"&&inv.doc_file_path) sbApi.deleteInvoiceDoc(inv.doc_file_path).catch(function(e){console.error("[invoice] usuwanie dokumentu",e);});
         setInvoices(function(prev){return prev.filter(function(i){return i.id!==id;});});
         if(reclaim) sbApi.decrementInvoiceCounter(reclaim.docType,reclaim.period,reclaim.entityId).catch(function(){});
       })

@@ -55,6 +55,54 @@ function sbFetch(method, path, body){
   });
 }
 
+// ── Storage: dokumenty źródłowe faktur kosztowych (prywatny bucket invoice-docs) ──
+// Dostęp tylko z tokenem zalogowanego użytkownika; RLS w migracji 0082 wpuszcza wyłącznie
+// ścieżki zaczynające się od jego tenant_id.
+export const INVOICE_DOC_MAX_BYTES = 10 * 1024 * 1024;
+export const INVOICE_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+
+function tenantIdFromToken(){
+  try{
+    var t=getUserToken();
+    if(!t)return null;
+    var b=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+    var claims=JSON.parse(decodeURIComponent(escape(atob(b))));
+    return (claims.app_metadata&&claims.app_metadata.tenant_id)||null;
+  }catch(e){return null;}
+}
+
+// Fetch do Storage z jednorazowym odświeżeniem wygasłego JWT (jak sbFetch).
+function sbStorageFetch(method, path, opts){
+  function run(tok){
+    var o=opts||{};
+    var headers=Object.assign({"apikey":SB_KEY,"Authorization":"Bearer "+(tok||SB_KEY)},o.headers||{});
+    return fetch(SB_URL+"/storage/v1/"+path,{method:method,headers:headers,body:o.body});
+  }
+  return run(getUserToken()).then(function(r){
+    if(r.status!==400&&r.status!==401&&r.status!==403)return r;
+    return r.clone().text().then(function(t){
+      if(!/exp|jwt/i.test(t))return r;
+      return refreshSession().then(function(s){
+        return (s&&s.access_token)?run(s.access_token):r;
+      });
+    });
+  });
+}
+
+function storageError(r,fallback){
+  return r.text().then(function(t){
+    var msg=fallback;
+    try{var j=JSON.parse(t);msg=j.message||j.error||fallback;}catch(e){}
+    var err=new Error(msg);err.status=r.status;throw err;
+  });
+}
+
+function safeFileName(name){
+  var n=String(name||"dokument").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").replace(/Ł/g,"L");
+  n=n.replace(/[^A-Za-z0-9._-]+/g,"_").replace(/^_+|_+$/g,"");
+  return (n||"dokument").slice(-80);
+}
+
 export const sbApi = {
   // Pobierz wszystkich klient\u00f3w
   getClients: function(){
@@ -502,6 +550,35 @@ export const sbApi = {
   },
   deleteInvoice: function(id){
     return sbFetch("DELETE","invoices?id=eq."+id);
+  },
+  // Wgrywa dokument źródłowy faktury do Storage. Zwraca {path,name,type,size} do zapisania
+  // w invoices.doc_file_* (zapis nagłówka robi wywołujący).
+  uploadInvoiceDoc: function(invoiceId, file){
+    var tenant=tenantIdFromToken();
+    if(!tenant)return Promise.reject(new Error("Brak sesji — zaloguj się ponownie"));
+    if(!file)return Promise.reject(new Error("Brak pliku"));
+    if(file.size>INVOICE_DOC_MAX_BYTES)return Promise.reject(new Error("Plik jest za duży (limit 10 MB)"));
+    var type=file.type||"";
+    if(INVOICE_DOC_TYPES.indexOf(type)<0)return Promise.reject(new Error("Dozwolone formaty: PDF, JPG, PNG, WEBP, HEIC"));
+    var path=tenant+"/"+invoiceId+"/"+Date.now()+"_"+safeFileName(file.name);
+    return sbStorageFetch("POST","object/invoice-docs/"+path,{headers:{"Content-Type":type},body:file}).then(function(r){
+      if(!r.ok)return storageError(r,"Nie udało się wgrać pliku ("+r.status+")");
+      return {path:path,name:file.name,type:type,size:file.size};
+    });
+  },
+  // Pobiera dokument jako blob: URL (do podglądu w nowej karcie). Wywołujący zwalnia URL.
+  getInvoiceDocUrl: function(path){
+    return sbStorageFetch("GET","object/authenticated/invoice-docs/"+path).then(function(r){
+      if(!r.ok)return storageError(r,"Nie udało się pobrać pliku ("+r.status+")");
+      return r.blob().then(function(b){return URL.createObjectURL(b);});
+    });
+  },
+  // Usuwa plik ze Storage; brak pliku nie jest błędem.
+  deleteInvoiceDoc: function(path){
+    if(!path)return Promise.resolve();
+    return sbStorageFetch("DELETE","object/invoice-docs/"+path).then(function(r){
+      if(!r.ok&&r.status!==404)return storageError(r,"Nie udało się usunąć pliku ("+r.status+")");
+    });
   },
   // \u2500\u2500 Pozycje faktury \u2500\u2500
   getInvoiceItems: function(invoiceId){
