@@ -24,7 +24,7 @@ import { ScreenCRM, CRMKalendarz, CRM_STAGES, ORDER_STEPS, dealTotal, OWU_URL, O
 import { gcalWaitReady, gcalGetToken, gcalHasValidToken } from './lib/gcal.js';
 import { loadSystemTemplate, HIDDEN_IN_COMPOSE, stripClosingGreeting } from './lib/mailTemplates.js';
 import { S } from './components/ui.jsx';
-import { InquiryMailPanel } from './components/InquiryMailPanel.jsx';
+import { InquiryMailPanel, InquiryCard } from './components/InquiryMailPanel.jsx';
 import { inquiryQuoteHtml, htmlToPlain, stripForwardHeader } from './lib/inquiryMail.js';
 const ce = React.createElement;
 
@@ -1907,6 +1907,7 @@ export function App(p){
             onSave:function(v){updateClient(curClientId,function(cl){return mg(cl,{email:v});});},
             inputStyle:{fontSize:14}})
         ),
+        !offlineMode?ce(InquiryCard,{key:"inq_"+curClientId,inquiry:curClient.inquiry_mail,onSave:saveInquiryMail}):null,
         ce("button",{
           onClick:function(){setShowHistoryModal(true);},
           title:"Podgl\u0105d i przywracanie wcze\u015bniejszych wersji wyceny",
