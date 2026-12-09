@@ -5,11 +5,11 @@
 // key = kolumna w catalog_items; alias = nazwy naglowkow rozpoznawane automatycznie
 // (znormalizowane: male litery, bez polskich znakow i interpunkcji).
 export var CATALOG_FIELDS = [
-  { key: "name",           label: "Nazwa / kod",         required: true,  aliases: ["nazwa", "kod", "nazwa tkaniny", "wzor", "produkt", "artykul", "indeks", "name"] },
+  { key: "name",           label: "Nazwa / kod",         required: true,  aliases: ["nazwa", "kod", "nazwa tkaniny", "nazwa uslugi", "usluga", "wzor", "produkt", "artykul", "indeks", "name"] },
   { key: "price",          label: "Cena sprzedazy",      aliases: ["cena", "cena sprzedazy", "cena brutto", "brutto", "cena detal", "detal", "price"] },
   { key: "purchase_price", label: "Cena zakupu",         aliases: ["zakup", "cena zakupu", "cena netto", "netto", "hurt", "cena hurtowa", "purchase"] },
   { key: "unit",           label: "Jednostka",           aliases: ["jm", "j m", "jednostka", "unit"] },
-  { key: "meta",           label: "Producent / kolekcja", aliases: ["producent", "dostawca", "kolekcja", "marka", "brand", "supplier"] },
+  { key: "meta",           label: "Producent / szwalnia / kolekcja", aliases: ["producent", "dostawca", "szwalnia", "kolekcja", "marka", "brand", "supplier"] },
   { key: "height_cm",      label: "Szerokosc beli (cm)", aliases: ["szerokosc", "szerokosc beli", "szer", "wysokosc", "width", "szerokosc cm"] },
   { key: "composition",    label: "Sklad",               aliases: ["sklad", "skład", "sklad tkaniny", "composition"] },
   { key: "weight_gsm",     label: "Gramatura (g/m2)",    aliases: ["gramatura", "gsm", "waga", "g m2", "weight"] },

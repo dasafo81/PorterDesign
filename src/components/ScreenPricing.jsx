@@ -6,7 +6,7 @@ import {
   FABRICS, primeFabricOverrides, classifyFabricComposition, classifyFabricBlackout,
   getFabricProducerNotes, isHighFabric, HIGH_FABRIC_MIN_CM, HIGH_FABRIC_TAG, getFabricEquivalents, TAPETY, RS_MOTORS, RS_REMOTES, KN_LIST, KN_PILOTY,
   PRESTIGE_PILOTY, PRESTIGE_CENTRALKI, RRZ_SOMFY_ACC, RRZ_PREMIUM_ACC,
-  KD_AKCESORIA, RS_MASKS, PRICE_LISTS, hasBuiltinCatalog,
+  KD_AKCESORIA, RS_MASKS, PRICE_LISTS, hasBuiltinCatalog, SEWING_HOUSES,
   SHUTTLE_STEROWANIE, SHUTTLE_DOPLATY, SHUTTLE_UCHWYTY, SHUTTLE_MULT
 } from '../constants/data.js';
 import { S, Btn, Panel, PageHeader, TabBar, FilterMenu, FilterTag, CatList, SplitView } from './ui.jsx';
@@ -95,6 +95,15 @@ function fx(gid, price) {
   var f = CATALOG_FACTOR[gid] != null ? CATALOG_FACTOR[gid] : 1;
   return Math.round(price * f * 100) / 100;
 }
+// Usługa szycia: własny układ pól (nazwa usługi, szwalnia, netto, brutto, jednostka)
+var SVC_GROUP = "usluga_szycia";
+var SVC_VAT = 1.23;
+var SVC_UNITS = ["z\u0142/mb", "z\u0142/szt", "z\u0142/m\u00b2", "z\u0142/godz", "z\u0142"];
+// Krótka nazwa szwalni z listy SEWING_HOUSES ("TRINITAS — ul. ..." → "TRINITAS")
+function sewingHouseNames() {
+  return SEWING_HOUSES.map(function(h) { return String(h).split(" \u2014 ")[0].trim(); }).filter(Boolean);
+}
+function round2(v) { return Math.round(v * 100) / 100; }
 function fmtPrice(v) { return v == null ? "\u2014" : (Math.round(v * 100) / 100).toString().replace(".", ","); }
 
 // ── Katalog: pozycje bazowe ze stałych data.js ───────────────────────────────
@@ -299,7 +308,7 @@ function ModalCatalogItem(p) {
   var sG = useState(it.groupId || "inne");                    var grp = sG[0];    var setGrp = sG[1];
   var sN = useState(it.name || "");                           var name = sN[0];   var setName = sN[1];
   var sP = useState(it.price != null ? String(it.price) : ""); var price = sP[0]; var setPrice = sP[1];
-  var sU = useState(it.unit || "z\u0142");                    var unit = sU[0];   var setUnit = sU[1];
+  var sU = useState(it.unit || ((it.groupId || "inne") === SVC_GROUP ? "z\u0142/mb" : "z\u0142"));                    var unit = sU[0];   var setUnit = sU[1];
   var sM = useState(it.meta || "");                           var meta = sM[0];   var setMeta = sM[1];
   var sH = useState(it.heightCm != null ? String(it.heightCm) : ""); var height = sH[0]; var setHeight = sH[1];
   var sZ = useState(it.zakup != null ? String(it.zakup) : "");  var zakup = sZ[0]; var setZakup = sZ[1];
@@ -330,6 +339,8 @@ function ModalCatalogItem(p) {
   var producerSuggestions = activeGroupItems
     ? Array.from(new Set(activeGroupItems.items.map(function(it) { return (it.meta || "").trim(); }).filter(Boolean))).sort()
     : [];
+  var isSvc = grp === SVC_GROUP;
+  if (isSvc) producerSuggestions = Array.from(new Set(sewingHouseNames().concat(producerSuggestions))).sort();
 
   // Lista kategorii do wyboru + grupa edytowanej pozycji (może być grupą podrzędną, np. piloty karniszy)
   var groupChoices = p.groups.slice();
@@ -372,7 +383,7 @@ function ModalCatalogItem(p) {
     return b;
   }
   function save() {
-    if (!name.trim()) { setFormErr("Podaj nazw\u0119 (kod/nazw\u0119 tkaniny) \u2014 pole \u201eProducent\u201d samo nie wystarczy."); return; }
+    if (!name.trim()) { setFormErr(isSvc ? "Podaj nazw\u0119 us\u0142ugi." : "Podaj nazw\u0119 (kod/nazw\u0119 tkaniny) \u2014 pole \u201eProducent\u201d samo nie wystarczy."); return; }
     setFormErr("");
     setBusy(true);
     var op;
@@ -410,10 +421,36 @@ function ModalCatalogItem(p) {
           groupChoices.map(function(g) { return ce("option", { key: g.id, value: g.id }, g.label); }))
       ),
       ce("div", { style: { marginBottom: 12 } },
-        ce("div", { style: lbl }, "Nazwa"),
-        ce("input", { value: name, onChange: function(e) { setName(e.target.value); }, style: inp })
+        ce("div", { style: lbl }, isSvc ? "Nazwa us\u0142ugi" : "Nazwa"),
+        ce("input", { value: name, onChange: function(e) { setName(e.target.value); }, placeholder: isSvc ? "np. Szycie zas\u0142ony na tasiemce" : "", style: inp })
       ),
-      ce("div", { style: { display: "flex", gap: 10, marginBottom: 12 } },
+      isSvc && ce("div", { style: { marginBottom: 12 } },
+        ce("div", { style: lbl }, "Szwalnia"),
+        ce("input", { value: meta, onChange: function(e) { setMeta(e.target.value); }, placeholder: "np. TRINITAS", list: "catalog-meta-suggestions", style: inp }),
+        ce("datalist", { id: "catalog-meta-suggestions" },
+          producerSuggestions.map(function(m) { return ce("option", { key: m, value: m }); }))
+      ),
+      isSvc && ce("div", { style: { display: "flex", gap: 10, marginBottom: 20 } },
+        ce("div", { style: { flex: 1 } },
+          ce("div", { style: lbl }, "Cena netto"),
+          ce("input", { value: zakup, inputMode: "decimal", placeholder: "np. 40",
+            onChange: function(e) {
+              var v = e.target.value; setZakup(v);
+              var n = num(v); setPrice(n == null || isNaN(n) ? "" : String(round2(n * SVC_VAT)).replace(".", ","));
+            }, style: inp })),
+        ce("div", { style: { flex: 1 } },
+          ce("div", { style: lbl }, "Cena brutto"),
+          ce("input", { value: price, inputMode: "decimal", placeholder: "np. 49,20",
+            onChange: function(e) {
+              var v = e.target.value; setPrice(v);
+              var n = num(v); setZakup(n == null || isNaN(n) ? "" : String(round2(n / SVC_VAT)).replace(".", ","));
+            }, style: inp })),
+        ce("div", { style: { flex: 1 } },
+          ce("div", { style: lbl }, "Jednostka"),
+          ce("input", { value: unit, onChange: function(e) { setUnit(e.target.value); }, list: "svc-unit-suggestions", style: inp }),
+          ce("datalist", { id: "svc-unit-suggestions" }, SVC_UNITS.map(function(u) { return ce("option", { key: u, value: u }); })))
+      ),
+      !isSvc && ce("div", { style: { display: "flex", gap: 10, marginBottom: 12 } },
         ce("div", { style: { flex: 2 } },
           ce("div", { style: lbl }, "Cena detaliczna brutto"),
           ce("input", { value: price, onChange: function(e) { setPrice(e.target.value); }, placeholder: "np. 180", style: inp })),
@@ -421,11 +458,11 @@ function ModalCatalogItem(p) {
           ce("div", { style: lbl }, "Jedn."),
           ce("input", { value: unit, onChange: function(e) { setUnit(e.target.value); }, style: inp }))
       ),
-      ce("div", { style: { marginBottom: 12 } },
+      !isSvc && ce("div", { style: { marginBottom: 12 } },
         ce("div", { style: lbl }, "Wysoko\u015b\u0107 / parametr (cm)"),
         ce("input", { value: height, onChange: function(e) { setHeight(e.target.value); }, placeholder: "np. 300", style: inp })
       ),
-      ce("div", { style: { display: "flex", gap: 10, marginBottom: 12 } },
+      !isSvc && ce("div", { style: { display: "flex", gap: 10, marginBottom: 12 } },
         ce("div", { style: { flex: 1 } },
           ce("div", { style: lbl }, "Cena zakupu netto"),
           ce("input", { value: zakup, onChange: function(e) { setZakup(e.target.value); }, placeholder: "np. 93", style: inp })),
@@ -433,7 +470,7 @@ function ModalCatalogItem(p) {
           ce("div", { style: lbl }, "Cena zakupu hurt netto"),
           ce("input", { value: belkowa, onChange: function(e) { setBelkowa(e.target.value); }, placeholder: "np. 42.6", style: inp }))
       ),
-      ce("div", { style: { marginBottom: 12 } },
+      !isSvc && ce("div", { style: { marginBottom: 12 } },
         ce("div", { style: lbl }, "Sk\u0142ad"),
         ce("input", { value: sklad, onChange: function(e) { setSklad(e.target.value); }, placeholder: "np. 100% PES", style: inp }),
         grp === "tkaniny" && ce("div", { style: { fontSize: 11, color: "var(--t2)", marginTop: 5 } },
@@ -491,7 +528,7 @@ function ModalCatalogItem(p) {
           })
         )
       ),
-      ce("div", { style: { marginBottom: 20 } },
+      !isSvc && ce("div", { style: { marginBottom: 20 } },
         ce("div", { style: lbl }, "Producent"),
         ce("input", { value: meta, onChange: function(e) { setMeta(e.target.value); }, placeholder: "np. MARGO TEXTIL", list: "catalog-meta-suggestions", style: inp }),
         ce("datalist", { id: "catalog-meta-suggestions" },
@@ -684,6 +721,7 @@ function TabCatalog(p) {
   }).filter(function(c) { return !c.onlyIfAny || c.items.length > 0; });
   var cat = cats.find(function(c) { return c.id === activeCat; }) || cats[0];
   var isFabCat = cat.id === "tkaniny";
+  var isSvcCat = cat.id === SVC_GROUP;
   var fabG = groupById["tkaniny"];
 
   // Wybór kategorii w oknie dodawania: pierwsza grupa każdej kategorii
@@ -749,7 +787,7 @@ function TabCatalog(p) {
   fRodzaj.forEach(function(t) { chips.push({ key: "r-" + t, label: "Rodzaj: " + labelOf(FILTER_RODZAJ, t), clear: function() { setFRodzaj(fRodzaj.filter(function(x) { return x !== t; })); } }); });
   fZast.forEach(function(t) { chips.push({ key: "z-" + t, label: "Zastosowanie: " + labelOf(FILTER_ZASTOSOWANIE, t), clear: function() { setFZast(fZast.filter(function(x) { return x !== t; })); } }); });
   fInne.forEach(function(t) { chips.push({ key: "i-" + t, label: t, clear: function() { setFInne(fInne.filter(function(x) { return x !== t; })); } }); });
-  fProd.forEach(function(t) { chips.push({ key: "p-" + t, label: "Producent: " + t, clear: function() { setFProd(fProd.filter(function(x) { return x !== t; })); } }); });
+  fProd.forEach(function(t) { chips.push({ key: "p-" + t, label: (isSvcCat ? "Szwalnia: " : "Producent: ") + t, clear: function() { setFProd(fProd.filter(function(x) { return x !== t; })); } }); });
   if (collFilter) chips.push({ key: "coll", label: "Kolekcja: " + collFilter, clear: function() { setActiveColl(null); } });
   statusOn.forEach(function(x) { chips.push({ key: x.key, label: x.label, clear: x.clear }); });
   function clearAll() { setSearch(""); setFRodzaj([]); setFZast([]); setFInne([]); setFProd([]); setActiveColl(null); setOnlyNoH(false); setSampleFilter(null); setMissingFilter(null); setShowHidden(false); }
@@ -771,7 +809,7 @@ function TabCatalog(p) {
       subtitle: totalItems + " pozycji cennikowych" + (noHeightCount > 0 ? " · ⚠️ " + noHeightCount + " tkanin bez wysokości" : ""),
       actions: [
         ce(Btn, { key: "imp", variant: "outline", icon: "📥", onClick: function() { setShowImport(true); } }, "Importuj z pliku"),
-        ce(Btn, { key: "add", variant: "primary", icon: "+", onClick: function() { setEditItem({ groupId: importGroup }); } }, "Dodaj produkt")
+        ce(Btn, { key: "add", variant: "primary", icon: "+", onClick: function() { setEditItem({ groupId: importGroup }); } }, isSvcCat ? "Dodaj us\u0142ug\u0119" : "Dodaj produkt")
       ] }),
 
     showImport && ce(ModalCatalogImport, { mode: "catalog", existing: rows, defaultGroup: CATALOG_GROUPS.some(function(g) { return g.id === importGroup; }) ? importGroup : "tkaniny",
@@ -784,11 +822,11 @@ function TabCatalog(p) {
     ce(SplitView, { nav: nav },
       ce(Panel, null,
         ce("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 } },
-          ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: "🔍 Szukaj produktu, producenta...",
+          ce("input", { value: search, onChange: function(e) { setSearch(e.target.value); }, placeholder: isSvcCat ? "🔍 Szukaj usługi lub szwalni..." : "🔍 Szukaj produktu, producenta...",
             style: Object.assign({}, inp, { flex: "1 1 220px", width: "auto", fontSize: 14, padding: "10px 14px" }) }),
           isFabCat && tagMenu("Rodzaj", FILTER_RODZAJ, fRodzaj, setFRodzaj),
           isFabCat && tagMenu("Zastosowanie", FILTER_ZASTOSOWANIE, fZast, setFZast),
-          producers.length > 1 && ce(FilterMenu, { label: "Producent", valueLabel: fProd.length ? fProd.join(", ") : "wszyscy", active: fProd.length > 0, multi: true,
+          producers.length > 1 && ce(FilterMenu, { label: isSvcCat ? "Szwalnia" : "Producent", valueLabel: fProd.length ? fProd.join(", ") : (isSvcCat ? "wszystkie" : "wszyscy"), active: fProd.length > 0, multi: true,
             items: producers.map(function(pr) { return { key: pr, label: pr, count: cat.items.filter(function(it) { return it.producer === pr; }).length, active: fProd.indexOf(pr) >= 0 }; }),
             onPick: function(it) { setFProd(toggleIn(fProd, it.key)); } }),
           collections.length > 1 && ce(FilterMenu, { label: "Kolekcja", valueLabel: collFilter || "wszystkie", active: !!collFilter,
@@ -823,21 +861,21 @@ function TabCatalog(p) {
       !loading && shown.length === 0 && ce("div", { style: { textAlign: "center", padding: "40px 0", color: "var(--t2)" } },
         ce("div", { style: { fontSize: 32, marginBottom: 8 } }, cat.items.length === 0 ? "📭" : "🔍"),
         ce("div", { style: { fontSize: 14, fontWeight: 600, color: "var(--t1)" } }, cat.items.length === 0 ? "Brak pozycji w tej kategorii" : "Brak pasujących produktów"),
-        cat.items.length === 0 && ce("div", { style: { fontSize: 12.5, marginTop: 4 } }, "Dodaj produkt albo zaimportuj cennik z pliku.")),
+        cat.items.length === 0 && ce("div", { style: { fontSize: 12.5, marginTop: 4 } }, isSvcCat ? "Dodaj us\u0142ug\u0119 albo zaimportuj cennik z pliku." : "Dodaj produkt albo zaimportuj cennik z pliku.")),
 
       !loading && shown.length > 0 && ce("div", { className: "pd-table-wrap", style: { border: "1px solid var(--bd3)", borderRadius: 14, background: "var(--bg2)" } },
         ce("table", { style: { width: "100%", borderCollapse: "collapse", minWidth: 760 } },
           ce("thead", null, ce("tr", null,
-            ce("th", { style: Object.assign({}, TH, { minWidth: 220 }) }, "Nazwa"),
-            ce("th", { style: Object.assign({}, TH, { minWidth: 130 }) }, "Producent"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena brutto"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena netto"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena belkowa netto"),
+            ce("th", { style: Object.assign({}, TH, { minWidth: 220 }) }, isSvcCat ? "Nazwa us\u0142ugi" : "Nazwa"),
+            ce("th", { style: Object.assign({}, TH, { minWidth: 130 }) }, isSvcCat ? "Szwalnia" : "Producent"),
+            isSvcCat ? ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena netto") : ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena brutto"),
+            isSvcCat ? ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena brutto") : ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena netto"),
+            isSvcCat ? ce("th", { style: TH }, "Jednostka") : ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena belkowa netto"),
             ce("th", { style: Object.assign({}, TH, { width: 1 }), "aria-label": "Akcje" }, ""))),
           ce("tbody", null,
             shown.map(function(it, idx) {
               // Tkaniny: pod nazwą tylko wysokość (reszta — skład, gramatura, etykiety — w edycji produktu).
-              var sub = (isFabCat ? [it.detail] : [multiGroup ? it.groupLabel : null, it.note, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad]).filter(Boolean).join(" · ");
+              var sub = (isSvcCat ? [] : isFabCat ? [it.detail] : [multiGroup ? it.groupLabel : null, it.note, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad]).filter(Boolean).join(" · ");
               return ce("tr", { key: it.rowId || it.baseKey || idx, onClick: function() { setEditItem(it); }, style: { cursor: "pointer" } },
                 ce("td", { style: TD },
                   ce("div", { style: { fontWeight: 700 } }, it.name,
@@ -852,9 +890,10 @@ function TabCatalog(p) {
                     "🔁 " + it.equivalents.length + " odpowiedników — zobacz"),
                   it.warn && ce("div", { style: { fontSize: 11, fontWeight: 700, color: "#b45309", marginTop: 4 } }, "⚠️ " + it.warn)),
                 ce("td", { style: TD }, it.producer || ce("span", { style: { color: "var(--t3)" } }, "—")),
-                ce(PriceCell, { value: it.price, unit: it.unit }),
-                ce(PriceCell, { value: it.zakup, unit: it.unit }),
-                ce(PriceCell, { value: it.belkowa, unit: it.unit }),
+                isSvcCat ? ce(PriceCell, { value: it.zakup, unit: "z\u0142" }) : ce(PriceCell, { value: it.price, unit: it.unit }),
+                isSvcCat ? ce(PriceCell, { value: it.price, unit: "z\u0142" }) : ce(PriceCell, { value: it.zakup, unit: it.unit }),
+                isSvcCat ? ce("td", { style: Object.assign({}, TD, { whiteSpace: "nowrap", color: "var(--t2)" }) }, it.unit || "\u2014")
+                  : ce(PriceCell, { value: it.belkowa, unit: it.unit }),
                 ce("td", { style: Object.assign({}, TD, { whiteSpace: "nowrap" }) },
                   isFabCat && ce("button", { onClick: function(e) { e.stopPropagation(); toggleSample(it); },
                     title: it.hasSample ? "Mamy próbnik — kliknij, aby odznaczyć" : "Kliknij, jeśli mamy próbnik",
