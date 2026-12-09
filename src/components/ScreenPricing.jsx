@@ -836,19 +836,14 @@ function TabCatalog(p) {
             ce("th", { style: Object.assign({}, TH, { width: 1 }), "aria-label": "Akcje" }, ""))),
           ce("tbody", null,
             shown.map(function(it, idx) {
-              var sub = [multiGroup ? it.groupLabel : null, it.note, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad].filter(Boolean).join(" · ");
-              var tags = (it.tags || []).filter(function(tag) { return tag !== "Odpowiedniki"; });
+              // Tkaniny: pod nazwą tylko wysokość (reszta — skład, gramatura, etykiety — w edycji produktu).
+              var sub = (isFabCat ? [it.detail] : [multiGroup ? it.groupLabel : null, it.note, it.collection, it.detail, it.gramaturaLabel, it.kurczliwoscLabel, it.sklad]).filter(Boolean).join(" · ");
               return ce("tr", { key: it.rowId || it.baseKey || idx, onClick: function() { setEditItem(it); }, style: { cursor: "pointer" } },
                 ce("td", { style: TD },
                   ce("div", { style: { fontWeight: 700 } }, it.name,
                     !it.isBase && ce("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 700, color: "var(--violet-dark)", background: "var(--violet-l)", borderRadius: 6, padding: "1px 6px" } }, "własny"),
                     it.overridden && ce("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#0369a1", background: "rgba(3,105,161,0.10)", borderRadius: 6, padding: "1px 6px" } }, "edyt.")),
                   sub && ce("div", { style: { fontSize: 12, color: "var(--t2)", lineHeight: 1.35, marginTop: 2 } }, sub),
-                  isFabCat && tags.length > 0 && ce("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 } },
-                    tags.map(function(tag) {
-                      var tc = TAG_COLORS[tag] || (tag === HIGH_FABRIC_TAG ? "#0891b2" : "#16a34a");
-                      return ce("span", { key: tag, style: { fontSize: 10.5, fontWeight: 700, color: tc, background: tc + "18", borderRadius: 6, padding: "1px 7px" } }, tag);
-                    })),
                   it.equivalents && it.equivalents.length > 0 && ce("button", {
                     onClick: function(e) { e.stopPropagation(); setEquivModal(it.name); },
                     title: "Pokaż wszystkie zamienniki",
