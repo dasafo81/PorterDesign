@@ -54,8 +54,8 @@ assert.equal(tools.find((t) => t.name === "search_clients").annotations.readOnly
 assert.equal(tools.find((t) => t.name === "update_deal").annotations.readOnlyHint, false);
 
 // kontrahent: walidacja i ignorowanie nieznanych pól (tenant_id nie przejdzie)
-let r = await call("create_contact", { name: "ACME", role: "dostawca", tenant_id: "evil", id: "evil" });
-assert.ok(!r.err); assert.deepEqual(writes()[0].body, { name: "ACME", role: "dostawca" });
+let r = await call("create_contact", { name: "ACME", role: "producent", tenant_id: "evil", id: "evil" });
+assert.ok(!r.err); assert.deepEqual(writes()[0].body, { name: "ACME", role: "producent" });
 r = await call("create_contact", { name: "  " }); assert.ok(r.err);
 r = await call("create_contact", { name: "A", role: "szef" }); assert.ok(r.err);
 r = await call("update_contact", { id: "nie-uuid", name: "A" }); assert.ok(r.err);

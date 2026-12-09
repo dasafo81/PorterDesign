@@ -265,7 +265,7 @@ function DeleteTenantModal(p) {
       'Operacja jest ', ce('strong', null, 'nieodwracalna'), '. Zostan\u0105 trwale usuni\u0119te: ',
       ce('strong', null, (t.user_count || 0) + ' kont u\u017cytkownik\u00f3w'), ', ',
       ce('strong', null, (t.client_count || 0) + ' klient\u00f3w'),
-      ' oraz wszystkie pozosta\u0142e dane tenanta (wyceny, faktury, katalog, zadania, kontrahenci, ustawienia). ',
+      ' oraz wszystkie pozosta\u0142e dane tenanta (wyceny, faktury, katalog, zadania, kontakty, ustawienia). ',
       'Nie s\u0105 usuwane pliki w Storage ani subskrypcja w Stripe. Przywr\u00f3ci\u0107 mo\u017cna tylko z kopii zapasowej bazy.'),
     ce('label', { style: { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em',
                             color: 'var(--t3)', textTransform: 'uppercase', marginBottom: 6 } },

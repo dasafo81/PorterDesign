@@ -8,6 +8,7 @@ import { InlineEdit, SELLER, hasBuiltinCatalog } from '../constants/data.js';
 import { syncReferralStatements, buildCommissionStatementHtml, DOC_PROWIZJA } from '../lib/referrals.js';
 import { htmlToPdfBase64 } from '../lib/pdf.js';
 import { loadSystemTemplate, fillVars, dropEmptyParas, bodyToText, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
+import { isClientType } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
 // ── Stałe ──────────────────────────────────────────────────────────────────
@@ -679,10 +680,10 @@ export function InvoiceEditor(p){
     if(o&&pct>0)upsertOfferItem(o,pct);
   }
 
-  // ── Kontrahenci (baza) — picker autouzupełniający dane nabywcy/sprzedawcy ──
+  // ── Kontakty (baza) — picker autouzupełniający dane nabywcy/sprzedawcy ──
   var filteredContacts=(function(){
-    var wantRole=direction==="zakup"?"dostawca":"klient";
-    var base=contacts.filter(function(c){return c.role===wantRole||c.role==="oba";});
+    // Sprzedaż: klienci. Zakup: wszyscy pozostali (producent, podwykonawca, projektant, współpraca...).
+    var base=contacts.filter(function(c){return direction==="zakup"?!isClientType(c.role):isClientType(c.role);});
     var pool=base.length?base:contacts; // gdy brak trafień po roli, pokaż wszystkich
     var q=contactSearch.trim().toLowerCase();
     if(!q)return pool;
@@ -841,7 +842,7 @@ export function InvoiceEditor(p){
       // Dostawca: nie nadpisujemy kontrahenta wybranego z bazy.
       var foreign=isForeign;
       if(contactId){
-        notes.push("Dostawca wybrany z bazy kontrahentów został bez zmian.");
+        notes.push("Dostawca wybrany z bazy kontaktów został bez zmian.");
       } else if(sup.name||sup.tax_id){
         var taxId=sup.tax_id.replace(/[\s.\-]/g,"");
         var prefix=(/^[A-Za-z]{2}/.exec(taxId)||[""])[0].toUpperCase();
@@ -1051,7 +1052,7 @@ export function InvoiceEditor(p){
     var contactPromise=(!contactId&&saveAsContact&&buyerName.trim())
       ? sbApi.addContact({
           kind: buyerNip.trim()?"firma":"osoba",
-          role: isZakupDir?"dostawca":"klient",
+          role: isZakupDir?"producent":"klient",
           name:buyerName.trim(), nip:buyerNip.trim(),
           street:buyerAddr.trim(), postal:buyerPostal.trim(), city:buyerCity.trim(),
           email:buyerEmail.trim(), phone:"", default_vat:23, default_payment_days:14, tags:[]
@@ -1289,7 +1290,7 @@ export function InvoiceEditor(p){
 
       // ── Kontrahent z bazy (Faza 2) — autouzupełnia dane poniżej ──
       ce("div",{style:{marginBottom:14,position:"relative"}},
-        ce("span",{style:label},(direction==="zakup"?"Dostawca":"Klient")+" z bazy kontrahent\u00f3w (opcjonalnie)"),
+        ce("span",{style:label},(direction==="zakup"?"Dostawca":"Klient")+" z bazy kontakt\u00f3w (opcjonalnie)"),
         ce("div",{style:{display:"flex",gap:8}},
           ce("input",{style:Object.assign({},inp,{flex:1}),
             value:contactSearch,
@@ -1316,10 +1317,10 @@ export function InvoiceEditor(p){
           })
         ),
         contactId
-          ? ce("div",{style:{fontSize:11,color:"var(--violet)",marginTop:4}},"\u2713 Powi\u0105zano z kontrahentem z bazy")
+          ? ce("div",{style:{fontSize:11,color:"var(--violet)",marginTop:4}},"\u2713 Powi\u0105zano z kontaktem z bazy")
           : (buyerName.trim()?ce("label",{style:{display:"flex",alignItems:"center",gap:7,fontSize:12,color:"var(--t2)",marginTop:7,cursor:"pointer"}},
               ce("input",{type:"checkbox",checked:saveAsContact,onChange:function(e){setSaveAsContact(e.target.checked);},style:{width:14,height:14,cursor:"pointer"}}),
-              "Zapisz jako nowego kontrahenta w bazie"):null)
+              "Zapisz jako nowy kontakt w bazie"):null)
       ),
 
       direction!=="zakup"&&ce("div",{style:{marginBottom:14,position:"relative"}},
@@ -2707,7 +2708,7 @@ function InvoiceList(p){
             // Widoczne tylko gdy faktura nie jest jeszcze powiązana z kontrahentem.
             (isPurchase&&!inv.contact_id&&(snap.name||snap.nip||inv.buyer_name)&&p.onAddContact)&&ce("button",{
               onClick:function(e){e.stopPropagation();p.onAddContact(inv);},
-              title:"Dodaj sprzedawcę do kontrahentów",
+              title:"Dodaj sprzedawcę do kontaktów",
               style:{border:"none",background:"none",color:"var(--violet)",cursor:"pointer",fontSize:14,padding:"2px 4px"}
             },"👤+"),
             // Duplikuj — wystawia od razu nową fakturę (nowy numer, dzisiejsza data)
@@ -3756,10 +3757,10 @@ export function ScreenInvoices(p){
     sbApi.getContacts().then(function(rows){
       var ex=nip&&(rows||[]).find(function(c){return (c.nip||"").replace(/[\s\-]/g,"")===nip;});
       if(ex){
-        return link(ex.id).then(function(){ alert("Kontrahent „"+ex.name+"” już istnieje — powiązano z nim fakturę."); });
+        return link(ex.id).then(function(){ alert("Kontakt „"+ex.name+"” już istnieje — powiązano z nim fakturę."); });
       }
       return sbApi.addContact({
-        kind: nip?"firma":"osoba", role:"dostawca",
+        kind: nip?"firma":"osoba", role:"producent",
         name:name||nip, nip:nip,
         street:((useSnap?snap.address:inv.buyer_address)||"").trim(),
         postal:((useSnap?snap.postal:inv.buyer_postal)||"").trim(),
@@ -3769,10 +3770,10 @@ export function ScreenInvoices(p){
         default_vat:23, default_payment_days:14, tags:[]
       }).then(function(data){
         var cid=data&&data[0]?data[0].id:null;
-        if(!cid) throw new Error("nie udało się utworzyć kontrahenta");
-        return link(cid).then(function(){ alert("Dodano kontrahenta „"+(name||nip)+"” (Magazyn → Kontrahenci)."); });
+        if(!cid) throw new Error("nie udało się utworzyć kontaktu");
+        return link(cid).then(function(){ alert("Dodano kontakt „"+(name||nip)+"” (zakładka Kontakty)."); });
       });
-    }).catch(function(e){ alert("Błąd dodawania kontrahenta: "+(e.message||e)); });
+    }).catch(function(e){ alert("Błąd dodawania kontaktu: "+(e.message||e)); });
   }
 
   // Brak ustawień — banner informacyjny

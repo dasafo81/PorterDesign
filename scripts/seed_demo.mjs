@@ -86,8 +86,8 @@ var CLIENTS = [
 ];
 
 var CONTACT_EXTRA = [
-  { kind: "firma", role: "dostawca", name: "Tkaniny Demo Sp. z o.o.", nip: "5252344078", street: "ul. Przemysłowa 5", postal: "93-100", city: "Łódź", email: "zamowienia@tkaniny-demo.example.com", phone: "42 123 45 67", notes: "Dostawca tkanin (dane fikcyjne)" },
-  { kind: "firma", role: "dostawca", name: "Karnisze i Szyny Demo", nip: "7010001454", street: "ul. Techniczna 12", postal: "05-500", city: "Piaseczno", email: "biuro@karnisze-demo.example.com", phone: "22 765 43 21", notes: "Dostawca karniszy (dane fikcyjne)" }
+  { kind: "firma", role: "producent", name: "Tkaniny Demo Sp. z o.o.", nip: "5252344078", street: "ul. Przemysłowa 5", postal: "93-100", city: "Łódź", email: "zamowienia@tkaniny-demo.example.com", phone: "42 123 45 67", notes: "Dostawca tkanin (dane fikcyjne)" },
+  { kind: "firma", role: "producent", name: "Karnisze i Szyny Demo", nip: "7010001454", street: "ul. Techniczna 12", postal: "05-500", city: "Piaseczno", email: "biuro@karnisze-demo.example.com", phone: "22 765 43 21", notes: "Dostawca karniszy (dane fikcyjne)" }
 ];
 
 // ── Wyliczenia ───────────────────────────────────────────────────────────────

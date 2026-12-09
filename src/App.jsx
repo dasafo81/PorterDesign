@@ -24,6 +24,7 @@ import { ScreenCRM, CRMKalendarz, CRM_STAGES, ORDER_STEPS, dealTotal, OWU_URL, O
 import { gcalWaitReady, gcalGetToken, gcalHasValidToken } from './lib/gcal.js';
 import { loadSystemTemplate, HIDDEN_IN_COMPOSE, stripClosingGreeting } from './lib/mailTemplates.js';
 import { S } from './components/ui.jsx';
+import { isSupplierType } from './lib/contactTypes.js';
 import { InquiryMailPanel, InquiryCard } from './components/InquiryMailPanel.jsx';
 import { inquiryQuoteHtml, htmlToPlain, stripForwardHeader } from './lib/inquiryMail.js';
 const ce = React.createElement;
@@ -31,7 +32,7 @@ const ce = React.createElement;
 // \u2500\u2500 Leniwe ekrany \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 // Kazdy z tych ekranow trafia do osobnego chunku i sciaga sie dopiero przy
 // pierwszym wejsciu w zakladke. W terenie Paulina korzysta glownie z CRM +
-// wyceny, wiec Mail (MSAL), Faktury (KSeF), Magazyn, Zadania, Kontrahenci
+// wyceny, wiec Mail (MSAL), Faktury (KSeF), Magazyn, Zadania, Kontakty
 // i Admin nie musza byc czescia pierwszego pobrania.
 // ScreenCRM zostaje ladowany statycznie \u2014 to domyslna zakladka.
 function lazyNamed(loader,name){
@@ -1301,14 +1302,14 @@ export function App(p){
   // z ekranu podglądu — ten sam modal co "Mail do klienta" (Microsoft Graph +
   // htmlToPdfBase64), tylko z innym tematem, treścią i adresatem. Dzięki temu
   // zamówienia do dostawców i szwalni nie wymagają przechodzenia do modułu Mail.
-  // E-mail producenta/dostawcy z Kontrahentów (Magazyn → Kontrahenci) po nazwie.
+  // E-mail producenta/podwykonawcy z Kontaktów po nazwie.
   // Nazwa szwalni/dostawcy bywa opisowa ("TRINITAS — ul. Składowa 9, ..."), więc
   // porównujemy tylko człon przed " — " / przecinkiem, bez polskich znaków i wielkości liter.
   function normSupName(t){
     return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\u0142/g,"l")
       .split(/\s[\u2014\u2013-]\s|,/)[0].replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
   }
-  // Adresy zamówień narzucone na stałe (mają pierwszeństwo przed e-mailem z Kontrahentów).
+  // Adresy zamówień narzucone na stałe (mają pierwszeństwo przed e-mailem z Kontaktów).
   var SUPPLIER_ORDER_EMAILS={dekoma:"orders@dekoma.eu","ala pawlak":"ala.pawlak1974@gmail.com"};
   // nameOnly (zamówienie osprzętu): dopasowanie wyłącznie po nazwie kontrahenta, na całych słowach,
   // bez heurystyk szwalni (ulica/notatki/tagi/fragment tekstu) — inaczej do dostawcy osprzętu
@@ -1330,14 +1331,14 @@ export function App(p){
       named.sort(function(a,b){
         var ea=normSupName(a.name)===key?1:0,eb=normSupName(b.name)===key?1:0;
         if(ea!==eb)return eb-ea;
-        return (b.role==="dostawca"||b.role==="oba"?1:0)-(a.role==="dostawca"||a.role==="oba"?1:0);
+        return (isSupplierType(b.role)?1:0)-(isSupplierType(a.role)?1:0);
       });
       return named.length?named[0].email:"";
     }
     var cands=(contacts||[]).filter(function(c){
       if(!c.email)return false;
       var n=normSupName(c.name);
-      // Szwalnia bywa zapisana w Kontrahentach pod nazwą właściciela/firmy — wtedy łączy ją
+      // Szwalnia bywa zapisana w Kontaktach pod nazwą właściciela/firmy — wtedy łączy ją
       // adres (ulica z listy szwalni) albo nazwa szwalni w notatkach/tagach kontrahenta.
       var flat=function(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/ł/g,"l").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();};
       var street=flat(c.street),addrPart=flat(String(supplier||"").split(/\s[—–-]\s/).slice(1).join(" "));
@@ -1350,7 +1351,7 @@ export function App(p){
       var kt=key.split(" "),nt=n.split(" ");
       return kt.every(function(w){return nt.indexOf(w)>=0;})||nt.every(function(w){return kt.indexOf(w)>=0;});
     });
-    cands.sort(function(a,b){return (b.role==="dostawca"||b.role==="oba"?1:0)-(a.role==="dostawca"||a.role==="oba"?1:0);});
+    cands.sort(function(a,b){return (isSupplierType(b.role)?1:0)-(isSupplierType(a.role)?1:0);});
     return cands.length?cands[0].email:"";
   }
   // Znacznik wysłania wyceny klientowi (deals.quote_sent_at, migracja 0069) — widoczny w karcie deala.
@@ -1406,7 +1407,7 @@ export function App(p){
         });
       });
     }
-    // opts.supplier: gdy pole "Do" nie jest podane, podstawiamy e-mail dostawcy z Kontrahentów.
+    // opts.supplier: gdy pole "Do" nie jest podane, podstawiamy e-mail dostawcy z Kontaktów.
     if(opts.supplier&&!opts.to){
       sbApi.getContacts().then(function(rows){return findSupplierEmail(rows,opts.supplier,!!opts.supplierNameOnly);})
         .catch(function(){return "";}).then(open);
@@ -2659,7 +2660,7 @@ export function App(p){
       if(!rows.length){alert("Brak zaznaczonych pozycji dla tego dostawcy.");return;}
       generateHardwareOrderPDFFromRows(curClient,rows,{rolNotes:karniszNotes,ksNotes:karniszNotesKs,krNotes:karniszNotesKr});
     }
-    // Ten sam dokument co podgląd, ale tylko dla jednego dostawcy i na jego adres z Kontrahentów.
+    // Ten sam dokument co podgląd, ale tylko dla jednego dostawcy i na jego adres z Kontaktów.
     function mailHwForSupplier(key){
       var rows=hwRowsForSupplier(key);
       if(!rows.length){alert("Brak zaznaczonych pozycji dla tego dostawcy.");return;}
@@ -2674,7 +2675,7 @@ export function App(p){
     content=ce(Fragment,null,
       ce("div",{style:{fontSize:15,fontWeight:700,color:"var(--t1)",marginBottom:14}},"🪝 Zamówienie osprzętu — podgląd przed wygenerowaniem"),
       ce("div",{style:{background:"var(--bg2)",border:"1px solid var(--bd2)",borderRadius:12,padding:"12px 16px",marginBottom:12,fontSize:12,color:"var(--t3)",lineHeight:1.5}},
-        "Zaznacz, co zamawiasz, i popraw pola w razie potrzeby (w tym dostawcę). Pozycje są pogrupowane wg dostawców — każdy ma własny podgląd i własny mail na adres z Kontrahentów. Przeglądarka blokuje kilka okien naraz, więc dostawców obsługuj kolejno."
+        "Zaznacz, co zamawiasz, i popraw pola w razie potrzeby (w tym dostawcę). Pozycje są pogrupowane wg dostawców — każdy ma własny podgląd i własny mail na adres z Kontaktów. Przeglądarka blokuje kilka okien naraz, więc dostawców obsługuj kolejno."
       ),
       karniszPreviewRows.length===0
         ?ce("div",{style:{color:"var(--t3)",fontSize:12,padding:"12px 0"}},"Brak pozycji do zamówienia.")
@@ -3218,7 +3219,7 @@ export function App(p){
       [
         {id:"crm",       label:"CRM",   icon:"\uD83D\uDCC8"},
         {id:"wyceniarka",label:"Wyceny",icon:"\uD83D\uDCD0"},
-        {id:"kontrahenci",label:"Kontrahenci",icon:"\uD83D\uDC65"},
+        {id:"kontrahenci",label:"Kontakty",icon:"\uD83D\uDC65"},
         {id:"kalendarz", label:"Kalendarz",icon:"\uD83D\uDCC5"},
         {id:"mail",      label:"Mail",  icon:"\uD83D\uDCE8"},
         {id:"zadania",   label:"Zadania",icon:"\u2705"},
@@ -3952,7 +3953,7 @@ export function ModalClientEmail(p){
   }
 
   // Podpowiedzi w polu "Do" — historia odbiorców z Supabase (ten sam mechanizm co
-  // w module Poczta) + Kontrahenci z bazy PD. Bez Graph People API — nie wymaga
+  // w module Poczta) + Kontakty z bazy PD. Bez Graph People API — nie wymaga
   // dodatkowego scope'u/zgody na koncie Microsoft, bo nie dotyka Outlooka.
   function fetchToSuggestions(q,cb){
     var ql=String(q||"").toLowerCase();

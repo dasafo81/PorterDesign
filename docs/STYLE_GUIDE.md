@@ -58,7 +58,7 @@ Promienie: kontrolki **11 px**, panele **14 px**, modale 18 px. Odstępy: 8 / 12
 ## Stan wdrożenia
 - ✅ ui.jsx; **wszystkie panele wycen** (ProdCard): zasłony/firany, żaluzje, rolety rzymskie i Shadow, karnisze
   (Premium, Somfy, klasyczny, Prestige, Shuttle, dekoracyjny), szyna KS, plisa, tapeta, „inne”/poduszki;
-  Magazyn (lista kategorii + panel edycji) i Cenniki (dawny Katalog); menu boczne; wspólne `S.*` w Fakturach, Kontrahentach, imporcie katalogu, modalu e-mail.
+  Magazyn (lista kategorii + panel edycji) i Cenniki (dawny Katalog); menu boczne; wspólne `S.*` w Fakturach, Kontaktach, imporcie katalogu, modalu e-mail.
 - W ProdCard: `Section` = `Group`, a przyciski wyboru używają `togSt()` / `<Chip>` / `<OptChip>` (bez ciemnych wypełnień).
 - ⏳ Do przepięcia na `Btn` / `Pill` / `FilterMenu`: CRM, Poczta, Zadania, Admin, 
   pozostałe modale (pomieszczenie, szycie, klient).

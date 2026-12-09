@@ -5,6 +5,7 @@ import { generateFabricOrderPDF, generateClientEmail,
 
   generateSewingOrderPDF, generateSewingOrderPDFFromRows
 } from '../lib/pdf.js';
+import { isSupplierType } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
 export function ModalClient(p){
@@ -61,7 +62,7 @@ export function ModalClient(p){
     var n=normName(name),ph=normPhone(phone),em=email.trim().toLowerCase();
     for(var i=0;i<contacts.length;i++){
       var c=contacts[i],why=[];
-      if(c.role==="dostawca")continue;
+      if(isSupplierType(c.role))continue;
       if(n&&normName(c.name)===n)why.push("imi\u0119 i nazwisko");
       if(ph&&normPhone(c.phone)===ph)why.push("telefon");
       if(em&&(c.email||"").trim().toLowerCase()===em)why.push("e-mail");
@@ -111,7 +112,7 @@ export function ModalClient(p){
 
       // ── Kontrahent z bazy (Faza 2) ──
       ce("div",{style:{position:"relative",marginBottom:12}},
-        ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}},"Kontrahent z bazy (opcjonalnie)"),
+        ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}},"Kontakt z bazy (opcjonalnie)"),
         ce("div",{style:{display:"flex",gap:8}},
           ce("input",{value:cSearch,placeholder:"Szukaj: nazwa, NIP, telefon\u2026",
             onChange:function(ev){setCSearch(ev.target.value);setCDrop(true);if(!ev.target.value)clearContact();},
@@ -128,7 +129,7 @@ export function ModalClient(p){
               ce("div",{style:{fontSize:11,color:"var(--t3)"}}, [c.nip?"NIP "+c.nip:null,c.city||null,c.phone||null].filter(Boolean).join(" \u00B7 ")||"\u2014"));
           })
         ),
-        contactId&&ce("div",{style:{fontSize:11,color:"var(--violet)",marginTop:5}},"\u2713 Powi\u0105zano z kontrahentem z bazy")
+        contactId&&ce("div",{style:{fontSize:11,color:"var(--violet)",marginTop:5}},"\u2713 Powi\u0105zano z kontaktem z bazy")
       ),
 
       ce("input",{autoFocus:true,value:name,onChange:function(ev){setName(ev.target.value);},onKeyDown:function(ev){if(ev.key==="Enter")submit();},placeholder:"Imi\u0119 i nazwisko *",style:Object.assign({},INP,{fontSize:17,minHeight:56})}),
@@ -145,7 +146,7 @@ export function ModalClient(p){
       // Zapisz jako nowego kontrahenta (gdy nie wybrano z bazy)
       !contactId&&ce("label",{style:{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"var(--t2)",marginBottom:14,cursor:"pointer"}},
         ce("input",{type:"checkbox",checked:saveAsNew,onChange:function(ev){setSaveAsNew(ev.target.checked);},style:{width:15,height:15,cursor:"pointer"}}),
-        "Zapisz te dane jako nowego kontrahenta w bazie"),
+        "Zapisz te dane jako nowy kontakt w bazie"),
 
       // ── Ostrzeżenie o duplikacie ──
       dupe&&!contactId&&ce("div",{style:{border:"1px solid var(--bd2)",borderRadius:10,padding:"12px 14px",marginBottom:14,background:"var(--bg2)"}},

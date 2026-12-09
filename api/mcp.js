@@ -1,6 +1,6 @@
 // api/mcp.js
 // Vercel Edge Function — zdalny serwer MCP (Streamable HTTP, bezstanowy).
-// Pozwala Claude przeszukiwać i edytować klientów, kontrahentów, zlecenia CRM
+// Pozwala Claude przeszukiwać i edytować klientów, kontakty, zlecenia CRM
 // i magazyn My DecoLab oraz czytać wyceny, faktury i katalog.
 //
 // Bezpieczeństwo: wszystkie zapytania do Supabase idą z tokenem ZALOGOWANEGO
@@ -83,7 +83,9 @@ const CLIENT_COLS = 'id,name,addr,postal,city,phone,email,status,quote_no,contac
 const OFFER_COLS = 'id,client_id,number,kind,total_gross,discount_amount,valid_until,status,notes,created_at';
 const INVOICE_COLS = 'id,number,direction,doc_type,status,issue_date,sale_date,due_date,payment_method,payment_status,paid_amount,buyer_name,buyer_nip,buyer_city,buyer_email,seller_snapshot,client_id,deal_id,contact_id,offer_number,total_net,total_vat,total_gross,currency,notes,ksef_status,ksef_number,created_at';
 const ITEM_COLS = 'position,name,quantity,unit,unit_net,vat_rate,line_net,line_vat,line_gross';
-const CONTACT_COLS = 'id,kind,role,name,nip,regon,street,postal,city,email,phone,default_payment_days,tags,notes,created_at';
+const CONTACT_COLS = 'id,kind,role,name,persons,nip,regon,street,postal,city,email,phone,default_payment_days,tags,notes,created_at';
+const CONTACT_TYPES = ['klient', 'producent', 'podwykonawca', 'projektant', 'wspolpraca', 'przedstawiciel'];
+const PERSON_ROLES = ['przedstawiciel', 'biuro', 'zamowienia'];
 const WAREHOUSE_COLS = 'id,category,product,name,quantity,unit,unit_kind,color,supplier,location,notes,length_cm,width_cm,height_cm,updated_at';
 const COST_COLS = 'id,deal_id,kind,amount,supplier,installer_name,paid_at,planned_delivery,actual_delivery,note';
 const MAX_TEXT = 40000; // limit odpowiedzi get_client_quote (znaki)
@@ -155,10 +157,10 @@ const TOOLS = [
   },
   {
     name: 'search_contacts',
-    description: 'Szukaj kontrahentów (klienci i dostawcy) po nazwie, NIP, e-mailu, telefonie lub mieście.',
+    description: 'Szukaj kontaktów (klienci, producenci, podwykonawcy, projektanci, współpraca, przedstawiciele handlowi) po nazwie, NIP, e-mailu, telefonie lub mieście. Każdy kontakt ma rodzaj (firma | osoba = osoba prywatna), typ (role) i osoby kontaktowe (persons: imię i nazwisko, rola przedstawiciel | biuro | zamowienia, e-mail, telefon).',
     inputSchema: { type: 'object', properties: {
       query: { type: 'string' },
-      role: { type: 'string', description: 'klient | dostawca | oba' },
+      role: { type: 'string', description: 'Typ kontaktu: klient | producent | podwykonawca | projektant | wspolpraca | przedstawiciel' },
       limit: { type: 'integer' },
     } },
   },
@@ -375,6 +377,15 @@ const V = {
     if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})?)?$/.test(String(v)) || Number.isNaN(Date.parse(String(v)))) throw new Error(`Pole ${k}: oczekiwano RRRR-MM-DD lub RRRR-MM-DDTGG:MM`);
     return String(v);
   },
+  persons: (v, k) => {
+    if (!Array.isArray(v) || v.length > 30) throw new Error(`Pole ${k}: lista max 30 osób`);
+    return v.map((x) => {
+      if (!x || typeof x !== 'object') throw new Error(`Pole ${k}: osoba musi być obiektem {name, role, email, phone}`);
+      const role = x.role === undefined || x.role === null || x.role === '' ? 'przedstawiciel' : x.role;
+      if (!PERSON_ROLES.includes(role)) throw new Error(`Pole ${k}.role: dozwolone ${PERSON_ROLES.join(' | ')}`);
+      return { name: V.text(200)(x.name ?? '', `${k}.name`), role, email: V.text(200)(x.email ?? '', `${k}.email`), phone: V.text(40)(x.phone ?? '', `${k}.phone`) };
+    });
+  },
   tags: (v, k) => {
     if (!Array.isArray(v) || v.length > 20 || v.some((t) => typeof t !== 'string' || t.length > 40)) throw new Error(`Pole ${k}: lista max 20 tekstów (max 40 znaków)`);
     return v.map((t) => t.trim()).filter(Boolean);
@@ -392,7 +403,7 @@ function requireFields(p, spec, label) {
 }
 
 const CONTACT_SPEC = {
-  name: V.text(200, { required: true }), kind: V.oneOf(['firma', 'osoba']), role: V.oneOf(['klient', 'dostawca', 'oba']),
+  name: V.text(200, { required: true }), kind: V.oneOf(['firma', 'osoba']), role: V.oneOf(CONTACT_TYPES), persons: V.persons,
   nip: V.text(20), regon: V.text(20), street: V.text(200), postal: V.text(20), city: V.text(100),
   email: V.text(200), phone: V.text(40), default_payment_days: V.int(0, 365), tags: V.tags, notes: V.text(2000),
 };
@@ -425,10 +436,11 @@ const FIELD_DOC = {
   width_cm: { type: 'number', description: 'Szerokość ścinka/wymiaru w cm' }, height_cm: { type: 'number', description: 'Wysokość (długość) ścinka w cm' },
   unit_kind: { type: 'string', enum: ['szt', 'dl', 'sz'], description: 'Co oznacza ilość: szt = sztuki, dl = długość, sz = szerokość' },
   order_hardware: { type: 'boolean' }, order_fabric: { type: 'boolean' }, order_sewing: { type: 'boolean' },
-  role: { type: 'string', enum: ['klient', 'dostawca', 'oba'] }, kind: { type: 'string' },
+  role: { type: 'string', enum: CONTACT_TYPES, description: 'Typ kontaktu' }, kind: { type: 'string', enum: ['firma', 'osoba'], description: 'Rodzaj: firma | osoba (osoba prywatna)' },
+  persons: { type: 'array', description: 'Osoby kontaktowe (zastępuje całą listę): [{ name, role: przedstawiciel | biuro | zamowienia, email, phone }]', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string', enum: PERSON_ROLES }, email: { type: 'string' }, phone: { type: 'string' } } } },
   stage: { type: 'string', enum: STAGES, description: 'Etap zlecenia; zmiana aktualizuje też status klienta jak w aplikacji' },
   category: { type: 'string', enum: ['tkanina', 'karnisz', 'mechanizm', 'gotowy'] },
-  contact_id: { type: 'string', description: 'UUID kontrahenta' },
+  contact_id: { type: 'string', description: 'UUID kontaktu' },
   visit_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
   delivery_date: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
   delivery_date2: { type: 'string', description: 'RRRR-MM-DD lub RRRR-MM-DDTGG:MM; null czyści' },
@@ -502,13 +514,13 @@ function cleanProduct(raw, label, counter, warnings, fabrics) {
 const WRITE_TOOLS = [
   {
     name: 'create_contact',
-    description: 'Dodaj kontrahenta (klienta lub dostawcę) do bazy kontrahentów. Wymagane: name.',
+    description: 'Dodaj kontakt do bazy Kontakty: rodzaj (kind: firma | osoba), typ (role: klient | producent | podwykonawca | projektant | wspolpraca | przedstawiciel), osoby kontaktowe (persons). Wymagane: name.',
     inputSchema: { type: 'object', properties: props(CONTACT_SPEC), required: ['name'] },
     annotations: { ...WRITE_ANN, idempotentHint: false },
   },
   {
     name: 'update_contact',
-    description: 'Zmień dane kontrahenta (po UUID). Zmiana nazwy/adresu/telefonu/e-maila uaktualnia też powiązane wyceny (jak w aplikacji); faktury zostają nietknięte.',
+    description: 'Zmień dane kontaktu (po UUID). Zmiana nazwy/adresu/telefonu/e-maila uaktualnia też powiązane wyceny (jak w aplikacji); faktury zostają nietknięte.',
     inputSchema: { type: 'object', properties: props(CONTACT_SPEC, { id: { type: 'string' } }), required: ['id'] },
     annotations: { ...WRITE_ANN, idempotentHint: true },
   },
@@ -608,13 +620,13 @@ async function callWriteTool(name, a, token) {
   if (name === 'create_contact') {
     const p = buildPatch(a, CONTACT_SPEC);
     if (!p.name) throw new Error('Pole name jest wymagane');
-    return one(await sbWrite(token, 'POST', 'contacts', p), 'kontrahent');
+    return one(await sbWrite(token, 'POST', 'contacts', p), 'kontakt');
   }
   if (name === 'update_contact') {
     const id = V.uuid(a.id, 'id');
     const p = buildPatch(a, CONTACT_SPEC);
-    requireFields(p, CONTACT_SPEC, 'kontrahent');
-    const row = one(await sbWrite(token, 'PATCH', `contacts?id=eq.${id}`, { ...p, updated_at: now }), 'kontrahent');
+    requireFields(p, CONTACT_SPEC, 'kontakt');
+    const row = one(await sbWrite(token, 'PATCH', `contacts?id=eq.${id}`, { ...p, updated_at: now }), 'kontakt');
     // Jak w aplikacji: dane teleadresowe przechodzą do powiązanych wycen (nie do faktur).
     const sync = {};
     for (const k of Object.keys(CONTACT_SYNC)) if (p[k] !== undefined) sync[CONTACT_SYNC[k]] = p[k];
@@ -764,7 +776,7 @@ async function handleRpc(msg, token, userId) {
       instructions: READ_ONLY
         ? 'Dostęp tylko do odczytu: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika.'
         : 'Odczyt: klienci, wyceny, oferty, faktury, kontrahenci, zlecenia CRM, magazyn i katalog produktów zalogowanego użytkownika. '
-          + 'Zapis: dodawanie i edycja kontrahentów, klientów, zleceń CRM (etap, terminy, notatki), magazynu' + (EXPOSE_PURCHASE ? ' i kosztów zleceń' : '') + '. '
+          + 'Zapis: dodawanie i edycja kontaktów, klientów, zleceń CRM (etap, terminy, notatki), magazynu' + (EXPOSE_PURCHASE ? ' i kosztów zleceń' : '') + '. '
           + 'Treść wyceny (pomieszczenia, okna, produkty) zapisuje tylko set_client_quote. Brak usuwania i brak zmian w fakturach (te kroki wykonuje się w aplikacji). Przed zapisem potwierdź zmianę z użytkownikiem.',
     });
   }

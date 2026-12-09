@@ -1,37 +1,55 @@
 import React, { useState, useEffect } from 'react';
 import { sbApi } from '../lib/supabase.js';
-import { S, Pill, btnCompat } from './ui.jsx';
+import { S, Btn, Pill, Panel, Group, PageHeader, FilterMenu, FilterTag } from './ui.jsx';
+import { CONTACT_KINDS, CONTACT_TYPES, PERSON_ROLES, normType, typeInfo, personRoleLabel, contactPersons } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 function fmtPLN(n){ return (Number(n)||0).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+" zł"; }
 function vatLabel(v){ return Number(v)===-1?"zw":(String(v)+"%"); }
-
-var ROLE_LABELS = { klient:"Klient", dostawca:"Dostawca", oba:"Klient + dostawca" };
-var ROLE_COLORS = {
-  klient:   { bg:"var(--violet-l)", color:"var(--violet)" },
-  dostawca: { bg:"rgba(5,150,105,0.12)", color:"#059669" },
-  oba:      { bg:"rgba(217,119,6,0.12)", color:"#d97706" }
-};
-
-var inp = Object.assign({}, S.input, { fontSize: 13, padding: "9px 12px" });
-var lbl = S.label;
-var btn = btnCompat;
-
-function field(label, node){
-  return ce("div",{style:{marginBottom:12}},
-    ce("div",{style:lbl},label), node);
+// Wyszukiwanie bez wielkości liter i polskich znaków ("lodz" znajdzie "Łódź")
+function fold(t){
+  return String(t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/ł/g,"l");
+}
+function digits(t){ return String(t||"").replace(/\D/g,""); }
+function kindLabel(k){ return k==="osoba"?"Osoba prywatna":"Firma"; }
+function fullAddr(c){
+  return [c.street, [c.postal,c.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 }
 
-// ── Modal dodaj/edytuj kontrahenta ───────────────────────────────────────────
+var inp = Object.assign({}, S.input, S.inputSm);
+
+function field(label, node, style){
+  return ce("div",{style:style||null}, ce("label",{style:S.label},label), node);
+}
+function TypeBadge(p){
+  var t=typeInfo(p.role);
+  return ce("span",{style:{display:"inline-block",fontSize:11,fontWeight:700,padding:"2px 9px",borderRadius:20,background:t.bg,color:t.color,whiteSpace:"nowrap"}}, t.label);
+}
+function Overlay(p){
+  return ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.38)",zIndex:p.z||1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16},onClick:p.onClose},
+    ce("div",{onClick:function(e){e.stopPropagation();},style:{background:"var(--bg)",borderRadius:18,padding:"22px 22px 20px",width:"100%",maxWidth:p.maxWidth||600,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 20px 60px rgba(0,0,0,0.20)"}},
+      React.Children.toArray(p.children)));
+}
+function ModalHead(p){
+  return ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,marginBottom:16}},
+    ce("div",{style:{minWidth:0}}, p.children),
+    ce("button",{type:"button",onClick:p.onClose,"aria-label":"Zamknij",style:{border:"none",background:"none",cursor:"pointer",fontSize:22,lineHeight:1,color:"var(--t2)"}},"×"));
+}
+function ErrBox(p){
+  return p.text?ce("div",{style:{background:"var(--red-l)",border:"1px solid var(--red-border)",borderRadius:11,padding:"10px 12px",fontSize:12,color:"var(--red)",marginBottom:12}}, p.text):null;
+}
+
+// ── Modal dodaj/edytuj kontakt ───────────────────────────────────────────────
 function ModalContact(p){
   var isNew = !p.contact || !p.contact.id;
   var d = p.contact || {};
   var s;
   s=useState(d.kind||"firma");                    var kind=s[0], setKind=s[1];
-  s=useState(d.role||"klient");                   var role=s[0], setRole=s[1];
+  s=useState(d.id?normType(d.role):"klient");     var role=s[0], setRole=s[1];
   s=useState(d.name||"");                          var name=s[0], setName=s[1];
+  s=useState(contactPersons(d).map(function(x){return Object.assign({name:"",role:"przedstawiciel",email:"",phone:""},x);})); var persons=s[0], setPersons=s[1];
   s=useState(d.nip||"");                           var nip=s[0], setNip=s[1];
   s=useState(d.regon||"");                         var regon=s[0], setRegon=s[1];
   s=useState(d.street||"");                        var street=s[0], setStreet=s[1];
@@ -96,11 +114,20 @@ function ModalContact(p){
       .finally(function(){ setNipLoading(false); });
   }
 
+  function setPerson(i,key,val){
+    setPersons(persons.map(function(x,j){ if(j!==i)return x; var o=Object.assign({},x); o[key]=val; return o; }));
+  }
+  function addPerson(){ setPersons(persons.concat([{name:"",role:"przedstawiciel",email:"",phone:""}])); }
+  function removePerson(i){ setPersons(persons.filter(function(x,j){return j!==i;})); }
+
   function save(){
-    if(!name.trim()){ setErr("Podaj nazwę"); return; }
+    if(!name.trim()){ setErr(kind==="osoba"?"Podaj imię i nazwisko":"Podaj nazwę firmy"); return; }
     setBusy(true); setErr(null);
+    var cleanPersons=persons.map(function(x){
+      return {name:(x.name||"").trim(), role:x.role||"przedstawiciel", email:(x.email||"").trim(), phone:(x.phone||"").trim()};
+    }).filter(function(x){ return x.name||x.email||x.phone; });
     var payload={
-      kind:kind, role:role, name:name.trim(),
+      kind:kind, role:role, name:name.trim(), persons:cleanPersons,
       nip:(nip||"").trim(), regon:(regon||"").trim(),
       street:street.trim(), postal:postal.trim(), city:city.trim(),
       email:email.trim(), phone:phone.trim(), bank:bank.trim(),
@@ -111,8 +138,8 @@ function ModalContact(p){
     };
     var prom=isNew?sbApi.addContact(payload):sbApi.updateContact(p.contact.id,payload);
     prom.then(function(){
-        // Nowy kontrahent nie ma jeszcze powiazanych wycen — synchronizacja
-        // dotyczy tylko edycji istniejacego.
+        // Nowy kontakt nie ma jeszcze powiązanych wycen — synchronizacja
+        // dotyczy tylko edycji istniejącego.
         if(!isNew){
           return sbApi.syncContactToQuotes(p.contact.id,{
             name:payload.name, addr:payload.street, postal:payload.postal,
@@ -124,65 +151,76 @@ function ModalContact(p){
       .catch(function(e){ setErr((e&&e.message)||"Błąd zapisu"); setBusy(false); });
   }
 
-  function seg(val,setter,opts){
-    return ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+  function pills(val,setter,opts){
+    return ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
       opts.map(function(o){
-        var active=val===o.id;
-        return ce(Pill,{key:o.id,small:true,label:o.label,active:active,onClick:function(){setter(o.id);}});
+        return ce(Pill,{key:o.id,small:true,label:o.label,active:val===o.id,onClick:function(){setter(o.id);}});
       }));
   }
 
-  return ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.38)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16},onClick:p.onClose},
-    ce("div",{onClick:function(e){e.stopPropagation();},style:{background:"var(--bg)",borderRadius:18,padding:"24px 22px",width:"100%",maxWidth:560,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 20px 60px rgba(0,0,0,0.20)"}},
-      ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}},
-        ce("div",{style:{fontSize:16,fontWeight:700}}, isNew?"Nowy kontrahent":"Edytuj kontrahenta"),
-        ce("button",{onClick:p.onClose,style:{border:"none",background:"none",cursor:"pointer",fontSize:20,color:"var(--t3)"}},"\u00D7")
-      ),
-      err&&ce("div",{style:{background:"#fef2f2",border:"1px solid #fca5a5",borderRadius:8,padding:"10px 12px",fontSize:12,color:"#b91c1c",marginBottom:12}}, err),
+  return ce(Overlay,{onClose:p.onClose,maxWidth:620},
+    ce(ModalHead,{onClose:p.onClose},
+      ce("div",{style:{fontSize:16,fontWeight:700}}, isNew?"Nowy kontakt":"Edytuj kontakt")),
+    ce(ErrBox,{text:err}),
 
-      field("Typ", seg(kind,setKind,[{id:"firma",label:"Firma"},{id:"osoba",label:"Osoba prywatna"}])),
-      field("Rola", seg(role,setRole,[{id:"klient",label:"Klient"},{id:"dostawca",label:"Dostawca"},{id:"oba",label:"Oba"}])),
+    ce(Group,{title:"Rodzaj i typ",flat:true},
+      field("Rodzaj", pills(kind,setKind,CONTACT_KINDS)),
+      field("Typ", pills(role,setRole,CONTACT_TYPES))
+    ),
 
-      // NIP + lookup
+    ce(Group,{title:kind==="osoba"?"Osoba":"Firma",flat:true},
       field("NIP",
         ce("div",{style:{display:"flex",gap:8}},
           ce("input",{value:nip,onChange:function(e){setNip(e.target.value);},placeholder:"0000000000",style:Object.assign({},inp,{flex:1}),
             onKeyDown:function(e){if(e.key==="Enter")lookupNip();}}),
-          ce("button",{onClick:lookupNip,disabled:nipLoading,
-            style:btn({padding:"9px 14px",whiteSpace:"nowrap",background:nipLoading?"var(--bd2)":"var(--violet)",color:"#fff"})},
-            nipLoading?"Pobieram…":"Pobierz z GUS")
-        )
-      ),
-      field("Nazwa", ce("input",{value:name,onChange:function(e){setName(e.target.value);},placeholder:kind==="osoba"?"Imię i nazwisko":"Nazwa firmy",style:inp})),
-      field("REGON", ce("input",{value:regon,onChange:function(e){setRegon(e.target.value);},style:inp})),
-      field("Ulica i numer", ce("input",{value:street,onChange:function(e){setStreet(e.target.value);},style:inp})),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"140px 1fr",gap:12}},
-        field("Kod pocztowy", ce("input",{value:postal,onChange:function(e){setPostal(e.target.value);},placeholder:"00-000",style:inp})),
-        field("Miasto", ce("input",{value:city,onChange:function(e){setCity(e.target.value);},style:inp}))
-      ),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
+          ce(Btn,{variant:"outline",size:"sm",onClick:lookupNip,disabled:nipLoading}, nipLoading?"Pobieram…":"Pobierz z GUS"))),
+      field(kind==="osoba"?"Imię i nazwisko":"Nazwa firmy",
+        ce("input",{value:name,onChange:function(e){setName(e.target.value);},placeholder:kind==="osoba"?"Imię i nazwisko":"Nazwa firmy",style:inp})),
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}},
         field("E-mail", ce("input",{value:email,onChange:function(e){setEmail(e.target.value);},style:inp})),
-        field("Telefon", ce("input",{value:phone,onChange:function(e){setPhone(e.target.value);},style:inp}))
-      ),
-      field("Numer konta (IBAN)", ce("input",{value:bank,onChange:function(e){setBank(e.target.value);},style:inp})),
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}},
+        field("Telefon", ce("input",{value:phone,onChange:function(e){setPhone(e.target.value);},style:inp}))),
+      field("Ulica i numer", ce("input",{value:street,onChange:function(e){setStreet(e.target.value);},style:inp})),
+      ce("div",{style:{display:"grid",gridTemplateColumns:"130px 1fr",gap:12}},
+        field("Kod pocztowy", ce("input",{value:postal,onChange:function(e){setPostal(e.target.value);},placeholder:"00-000",style:inp})),
+        field("Miasto", ce("input",{value:city,onChange:function(e){setCity(e.target.value);},style:inp}))),
+      field("Notatka", ce("textarea",{value:notes,onChange:function(e){setNotes(e.target.value);},rows:3,style:Object.assign({},inp,{resize:"vertical"})}))
+    ),
+
+    ce(Group,{title:"Osoby kontaktowe",flat:true},
+      persons.length===0?ce("div",{style:{fontSize:12,color:"var(--t2)"}},"Brak osób kontaktowych. Dodaj przedstawiciela, biuro lub dział zamówień."):null,
+      persons.map(function(x,i){
+        return ce("div",{key:i,style:{background:"var(--bg)",border:"1px solid var(--bd3)",borderRadius:11,padding:"10px 12px",display:"flex",flexDirection:"column",gap:8}},
+          ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 150px",gap:8}},
+            ce("input",{value:x.name,onChange:function(e){setPerson(i,"name",e.target.value);},placeholder:"Imię i nazwisko",style:inp,"aria-label":"Osoba kontaktowa"}),
+            ce("select",{value:x.role,onChange:function(e){setPerson(i,"role",e.target.value);},style:inp,"aria-label":"Rola"},
+              PERSON_ROLES.map(function(r){return ce("option",{key:r.id,value:r.id},r.label);}))),
+          ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,alignItems:"center"}},
+            ce("input",{value:x.email,onChange:function(e){setPerson(i,"email",e.target.value);},placeholder:"E-mail",style:inp,"aria-label":"E-mail osoby"}),
+            ce("input",{value:x.phone,onChange:function(e){setPerson(i,"phone",e.target.value);},placeholder:"Telefon",style:inp,"aria-label":"Telefon osoby"}),
+            ce(Btn,{variant:"ghost",size:"sm",onClick:function(){removePerson(i);},title:"Usuń osobę"},"×")));
+      }),
+      ce("div",null, ce(Btn,{variant:"outline",size:"sm",onClick:addPerson},"+ Dodaj osobę"))
+    ),
+
+    ce(Group,{title:"Faktury i rozliczenia",flat:true},
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}},
+        field("REGON", ce("input",{value:regon,onChange:function(e){setRegon(e.target.value);},style:inp})),
+        field("Numer konta (IBAN)", ce("input",{value:bank,onChange:function(e){setBank(e.target.value);},style:inp}))),
+      ce("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}},
         field("Domyślny VAT",
           ce("select",{value:dvat,onChange:function(e){setDvat(e.target.value);},style:inp},
             ["23","8","5","0","zw"].map(function(v){return ce("option",{key:v,value:v},v==="zw"?"zw":v+"%");}))),
-        field("Termin płatności (dni)", ce("input",{type:"number",value:ddays,onChange:function(e){setDdays(e.target.value);},style:inp}))
-      ),
-      field("Tagi (po przecinku)", ce("input",{value:tags,onChange:function(e){setTags(e.target.value);},placeholder:"np. VIP, hurt, montaż",style:inp})),
-      field("Notatka", ce("textarea",{value:notes,onChange:function(e){setNotes(e.target.value);},rows:3,style:Object.assign({},inp,{resize:"vertical"})})),
+        field("Termin płatności (dni)", ce("input",{type:"number",value:ddays,onChange:function(e){setDdays(e.target.value);},style:inp}))),
+      field("Tagi (po przecinku)", ce("input",{value:tags,onChange:function(e){setTags(e.target.value);},placeholder:"np. VIP, hurt, montaż",style:inp}))
+    ),
 
-      ce("div",{style:{display:"flex",gap:10,marginTop:8}},
-        ce("button",{onClick:p.onClose,style:btn({flex:1,padding:"11px 0",background:"var(--bg2)",color:"var(--t2)",border:"1.5px solid var(--bd2)"})},"Anuluj"),
-        ce("button",{onClick:save,disabled:busy,style:btn({flex:1,padding:"11px 0",background:busy?"var(--bd2)":"var(--violet)",color:"#fff"})}, busy?"Zapisuję…":"Zapisz")
-      )
-    )
+    ce("div",{style:{display:"flex",gap:10,marginTop:4}},
+      ce(Btn,{variant:"secondary",style:{flex:1},onClick:p.onClose},"Anuluj"),
+      ce(Btn,{variant:"primary",style:{flex:1},onClick:save,disabled:busy}, busy?"Zapisuję…":"Zapisz"))
   );
 }
 
-// ── Karta kontrahenta (dane + historia wycen/faktur + saldo) ─────────────────
+// ── Karta kontaktu (dane + osoby + historia wycen/faktur + saldo) ────────────
 function ContactDetail(p){
   var c=p.contact;
   var s;
@@ -206,79 +244,135 @@ function ContactDetail(p){
   var saldo=sales.filter(function(i){return i.payment_status!=="paid";})
     .reduce(function(a,i){return a+((Number(i.total_gross)||0)-(Number(i.paid_amount)||0));},0);
 
-  var rc=ROLE_COLORS[c.role]||ROLE_COLORS.klient;
+  var persons=contactPersons(c);
+  var linkSt={color:"var(--violet-dark)",textDecoration:"none"};
 
   function row(label,val){ return val?ce("div",{style:{display:"flex",gap:8,fontSize:13,marginBottom:4}},
-    ce("span",{style:{color:"var(--t3)",minWidth:110}},label), ce("span",{style:{color:"var(--t1)"}},val)):null; }
+    ce("span",{style:{color:"var(--t2)",minWidth:110,flexShrink:0}},label), ce("span",{style:{color:"var(--t1)",overflowWrap:"anywhere"}},val)):null; }
+  function sumBox(label,val,color,bg){
+    return ce("div",{style:{background:bg,borderRadius:12,padding:"12px 14px"}},
+      ce("div",{style:Object.assign({},S.label,{marginBottom:3})},label),
+      ce("div",{style:{fontSize:18,fontWeight:800,color:color}}, val));
+  }
 
-  return ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.38)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16},onClick:p.onClose},
-    ce("div",{onClick:function(e){e.stopPropagation();},style:{background:"var(--bg)",borderRadius:18,padding:"24px 22px",width:"100%",maxWidth:640,maxHeight:"92vh",overflowY:"auto",boxShadow:"0 20px 60px rgba(0,0,0,0.20)"}},
-      ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16}},
-        ce("div",null,
-          ce("div",{style:{fontSize:18,fontWeight:800,marginBottom:4}}, c.name||"—"),
-          ce("span",{style:{display:"inline-block",fontSize:11,fontWeight:700,padding:"2px 9px",borderRadius:20,background:rc.bg,color:rc.color}}, ROLE_LABELS[c.role]||c.role)
-        ),
-        ce("button",{onClick:p.onClose,style:{border:"none",background:"none",cursor:"pointer",fontSize:20,color:"var(--t3)"}},"\u00D7")
-      ),
+  return ce(Overlay,{onClose:p.onClose,maxWidth:660},
+    ce(ModalHead,{onClose:p.onClose},
+      ce("div",{style:{fontSize:18,fontWeight:700,marginBottom:6}}, c.name||"—"),
+      ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+        ce(TypeBadge,{role:c.role}),
+        ce("span",{style:{fontSize:11,fontWeight:700,padding:"2px 9px",borderRadius:20,background:"var(--bg2)",color:"var(--t2)"}}, kindLabel(c.kind)))),
 
-      // Dane
-      ce("div",{style:{background:"var(--bg2)",borderRadius:12,padding:"14px 16px",marginBottom:14}},
-        row("NIP", c.nip),
-        row("REGON", c.regon),
-        row("Adres", [c.street, [c.postal,c.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")),
-        row("E-mail", c.email),
-        row("Telefon", c.phone),
-        row("Konto", c.bank),
-        row("Domyślny VAT", vatLabel(c.default_vat)),
-        row("Termin płatności", (c.default_payment_days||0)+" dni"),
-        (c.tags&&c.tags.length)?row("Tagi", c.tags.join(", ")):null,
-        c.notes?row("Notatka", c.notes):null
-      ),
+    ce("div",{style:Object.assign({},S.card,{marginBottom:14})},
+      row("NIP", c.nip),
+      row("REGON", c.regon),
+      row("Adres", fullAddr(c)),
+      c.email?row("E-mail", ce("a",{href:"mailto:"+c.email,style:linkSt},c.email)):null,
+      c.phone?row("Telefon", ce("a",{href:"tel:"+c.phone.replace(/\s/g,""),style:linkSt},c.phone)):null,
+      row("Konto", c.bank),
+      row("Domyślny VAT", vatLabel(c.default_vat)),
+      row("Termin płatności", (c.default_payment_days||0)+" dni"),
+      (c.tags&&c.tags.length)?row("Tagi", c.tags.join(", ")):null,
+      c.notes?row("Notatka", c.notes):null
+    ),
 
-      // Sumy
-      ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}},
-        ce("div",{style:{background:"var(--violet-l)",borderRadius:12,padding:"12px 14px"}},
-          ce("div",{style:{fontSize:11,color:"var(--t3)",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}},"Obrót (faktury sprzedaż)"),
-          ce("div",{style:{fontSize:18,fontWeight:800,color:"var(--violet)",marginTop:3}}, fmtPLN(turnover))),
-        ce("div",{style:{background:saldo>0?"rgba(220,38,38,0.10)":"rgba(5,150,105,0.10)",borderRadius:12,padding:"12px 14px"}},
-          ce("div",{style:{fontSize:11,color:"var(--t3)",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}},"Do zapłaty (saldo)"),
-          ce("div",{style:{fontSize:18,fontWeight:800,color:saldo>0?"#dc2626":"#059669",marginTop:3}}, fmtPLN(saldo)))
-      ),
+    persons.length?ce("div",{style:{marginBottom:14}},
+      ce("div",{style:S.label},"Osoby kontaktowe ("+persons.length+")"),
+      persons.map(function(x,i){
+        return ce("div",{key:i,style:{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",fontSize:13,padding:"7px 0",borderBottom:"1px solid var(--bd2)"}},
+          ce("span",null, ce("b",null,x.name||"—"), personRoleLabel(x.role)?ce("span",{style:{color:"var(--t2)"}}," · "+personRoleLabel(x.role)):null),
+          ce("span",{style:{color:"var(--t2)"}},
+            x.email?ce("a",{href:"mailto:"+x.email,style:linkSt},x.email):null,
+            x.email&&x.phone?"  ·  ":null,
+            x.phone?ce("a",{href:"tel:"+x.phone.replace(/\s/g,""),style:linkSt},x.phone):null));
+      })):null,
 
-      loading?ce("div",{style:{fontSize:13,color:"var(--t3)",padding:"8px 0"}},"Ładuję historię…"):
-      ce("div",null,
-        ce("div",{style:Object.assign({},lbl,{marginTop:4})}, "Wyceny ("+quotes.length+")"),
-        quotes.length?ce("div",{style:{marginBottom:14}}, quotes.slice(0,15).map(function(q){
-          return ce("div",{key:q.id,style:{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid var(--bd2)"}},
-            ce("span",null,q.name||"Wycena #"+q.id),
-            ce("span",{style:{color:"var(--t3)"}}, (q.status||"")+(q.created_at?" · "+String(q.created_at).slice(0,10):"")));
-        })):ce("div",{style:{fontSize:12,color:"var(--t3)",marginBottom:14}},"Brak powiązanych wycen."),
+    ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}},
+      sumBox("Obrót (faktury sprzedaż)", fmtPLN(turnover), "var(--violet-dark)", "var(--violet-l)"),
+      sumBox("Do zapłaty (saldo)", fmtPLN(saldo), saldo>0?"var(--red)":"var(--gr)", saldo>0?"var(--red-l)":"rgba(5,150,105,0.10)")),
 
-        ce("div",{style:lbl}, "Faktury ("+invoices.length+")"),
-        invoices.length?ce("div",null, invoices.slice(0,20).map(function(i){
-          var paid=i.payment_status==="paid";
-          return ce("div",{key:i.id,style:{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid var(--bd2)"}},
-            ce("span",null, (i.number||"(bez numeru)")+" · "+(i.issue_date||"")),
-            ce("span",{style:{color:paid?"#059669":"var(--t1)",fontWeight:600}}, fmtPLN(i.total_gross)+(paid?" ✓":"")));
-        })):ce("div",{style:{fontSize:12,color:"var(--t3)"}},"Brak powiązanych faktur.")
-      ),
+    loading?ce("div",{style:{fontSize:13,color:"var(--t2)",padding:"8px 0"}},"Ładuję historię…"):
+    ce("div",null,
+      ce("div",{style:S.label}, "Wyceny ("+quotes.length+")"),
+      quotes.length?ce("div",{style:{marginBottom:14}}, quotes.slice(0,15).map(function(q){
+        return ce("div",{key:q.id,style:{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid var(--bd2)"}},
+          ce("span",null,q.name||"Wycena #"+q.id),
+          ce("span",{style:{color:"var(--t2)"}}, (q.status||"")+(q.created_at?" · "+String(q.created_at).slice(0,10):"")));
+      })):ce("div",{style:{fontSize:12,color:"var(--t2)",marginBottom:14}},"Brak powiązanych wycen."),
 
-      ce("div",{style:{display:"flex",gap:10,marginTop:18}},
-        ce("button",{onClick:function(){p.onEdit(c);},style:btn({flex:1,padding:"11px 0",background:"var(--violet)",color:"#fff"})},"Edytuj"),
-        ce("button",{onClick:function(){p.onDelete(c);},style:btn({padding:"11px 18px",background:"rgba(220,38,38,0.10)",color:"#dc2626",border:"1.5px solid rgba(220,38,38,0.3)"})},"Usuń")
-      )
-    )
+      ce("div",{style:S.label}, "Faktury ("+invoices.length+")"),
+      invoices.length?ce("div",null, invoices.slice(0,20).map(function(i){
+        var paid=i.payment_status==="paid";
+        return ce("div",{key:i.id,style:{display:"flex",justifyContent:"space-between",fontSize:13,padding:"6px 0",borderBottom:"1px solid var(--bd2)"}},
+          ce("span",null, (i.number||"(bez numeru)")+" · "+(i.issue_date||"")),
+          ce("span",{style:{color:paid?"var(--gr)":"var(--t1)",fontWeight:600}}, fmtPLN(i.total_gross)+(paid?" ✓":"")));
+      })):ce("div",{style:{fontSize:12,color:"var(--t2)"}},"Brak powiązanych faktur.")
+    ),
+
+    ce("div",{style:{display:"flex",gap:10,marginTop:18}},
+      ce(Btn,{variant:"primary",style:{flex:1},onClick:function(){p.onEdit(c);}},"Edytuj"),
+      ce(Btn,{variant:"danger",onClick:function(){p.onDelete(c);}},"Usuń"))
   );
 }
 
-// ── Ekran KONTRAHENCI ────────────────────────────────────────────────────────
+// ── Wiersz listy ─────────────────────────────────────────────────────────────
+function stop(e){ e.stopPropagation(); }
+function ContactRow(p){
+  var c=p.contact;
+  var persons=contactPersons(c);
+  var linkSt={color:"var(--t1)",textDecoration:"none"};
+  var dim={color:"var(--t2)"};
+  return ce("div",{className:"pd-crow",onClick:p.onOpen,role:"button",tabIndex:0,
+    onKeyDown:function(e){ if(e.key==="Enter")p.onOpen(); }},
+    // Nazwa firmy + rodzaj/typ
+    ce("div",{"data-l":"Nazwa"},
+      ce("div",{style:{fontSize:14,fontWeight:700,color:"var(--t1)",overflowWrap:"anywhere"}}, c.name||"—"),
+      ce("div",{style:{display:"flex",gap:5,flexWrap:"wrap",marginTop:4}},
+        ce(TypeBadge,{role:c.role}),
+        c.kind==="osoba"?ce("span",{style:{fontSize:11,fontWeight:700,padding:"2px 9px",borderRadius:20,background:"var(--bg2)",color:"var(--t2)"}},"Osoba prywatna"):null)),
+    // Osoba kontaktowa : rola
+    ce("div",{"data-l":"Osoba kontaktowa",style:{fontSize:13}},
+      persons.length?persons.map(function(x,i){
+        return ce("div",{key:i,style:{marginBottom:2}},
+          ce("span",{style:{fontWeight:600,color:"var(--t1)"}},x.name||"—"),
+          personRoleLabel(x.role)?ce("span",{style:dim}," : "+personRoleLabel(x.role).toLowerCase()):null);
+      }):ce("span",{style:dim},"—")),
+    // Mail, telefon (firmowy + osób kontaktowych)
+    ce("div",{"data-l":"Mail, telefon",style:{fontSize:13,overflowWrap:"anywhere"}},
+      c.email?ce("div",null,ce("a",{href:"mailto:"+c.email,onClick:stop,style:linkSt},c.email)):null,
+      c.phone?ce("div",null,ce("a",{href:"tel:"+c.phone.replace(/\s/g,""),onClick:stop,style:linkSt},c.phone)):null,
+      persons.filter(function(x){return x.email||x.phone;}).map(function(x,i){
+        var first=String(x.name||"").split(/\s+/)[0];
+        return ce("div",{key:i,style:{fontSize:12,color:"var(--t2)",marginTop:2}},
+          first?first+": ":null,
+          x.email?ce("a",{href:"mailto:"+x.email,onClick:stop,style:{color:"inherit",textDecoration:"none"}},x.email):null,
+          x.email&&x.phone?" · ":null,
+          x.phone?ce("a",{href:"tel:"+x.phone.replace(/\s/g,""),onClick:stop,style:{color:"inherit",textDecoration:"none"}},x.phone):null);
+      }),
+      (!c.email&&!c.phone&&!persons.some(function(x){return x.email||x.phone;}))?ce("span",{style:dim},"—"):null),
+    // Adres
+    ce("div",{"data-l":"Adres",style:{fontSize:13,color:fullAddr(c)?"var(--t1)":"var(--t2)"}},
+      c.street?ce("div",null,c.street):null,
+      (c.postal||c.city)?ce("div",null,[c.postal,c.city].filter(Boolean).join(" ")):null,
+      !fullAddr(c)?"—":null),
+    // NIP
+    ce("div",{"data-l":"NIP",style:{fontSize:13,color:c.nip?"var(--t1)":"var(--t2)",whiteSpace:"nowrap"}}, c.nip||"—"),
+    // Notatka
+    ce("div",{"data-l":"Notatka",style:{fontSize:12,color:"var(--t2)",overflowWrap:"anywhere",display:"-webkit-box",WebkitLineClamp:3,WebkitBoxOrient:"vertical",overflow:"hidden"}}, c.notes||"—"),
+    // Akcje
+    ce("div",{className:"pd-crow-act",onClick:stop},
+      ce(Btn,{variant:"ghost",size:"sm",title:"Edytuj","aria-label":"Edytuj",onClick:p.onEdit},"✎"))
+  );
+}
+
+// ── Ekran KONTAKTY ───────────────────────────────────────────────────────────
 export function ScreenContacts(p){
   var s;
   s=useState([]);    var contacts=s[0], setContacts=s[1];
   s=useState(true);  var loading=s[0], setLoading=s[1];
   s=useState(null);  var err=s[0], setErr=s[1];
   s=useState("");    var search=s[0], setSearch=s[1];
-  s=useState("all"); var roleFilter=s[0], setRoleFilter=s[1];
+  s=useState("all"); var kindFilter=s[0], setKindFilter=s[1];
+  s=useState("all"); var typeFilter=s[0], setTypeFilter=s[1];
   s=useState(null);  var tagFilter=s[0], setTagFilter=s[1];
   s=useState(null);  var editing=s[0], setEditing=s[1];   // contact | {} (new) | null
   s=useState(null);  var detail=s[0], setDetail=s[1];     // contact | null
@@ -294,95 +388,94 @@ export function ScreenContacts(p){
 
   var allTags=[];
   contacts.forEach(function(c){ (c.tags||[]).forEach(function(t){ if(allTags.indexOf(t)===-1)allTags.push(t); }); });
+  allTags.sort();
 
-  var q=search.trim().toLowerCase();
+  function countType(id){ return contacts.filter(function(c){return normType(c.role)===id;}).length; }
+  function countKind(id){ return contacts.filter(function(c){return (c.kind||"firma")===id;}).length; }
+
+  var q=fold(search.trim());
+  var qd=digits(search);
   var filtered=contacts.filter(function(c){
-    if(roleFilter!=="all"){
-      if(roleFilter==="klient"&&!(c.role==="klient"||c.role==="oba"))return false;
-      if(roleFilter==="dostawca"&&!(c.role==="dostawca"||c.role==="oba"))return false;
-    }
+    if(kindFilter!=="all"&&(c.kind||"firma")!==kindFilter)return false;
+    if(typeFilter!=="all"&&normType(c.role)!==typeFilter)return false;
     if(tagFilter&&(c.tags||[]).indexOf(tagFilter)===-1)return false;
     if(!q)return true;
-    return (c.name||"").toLowerCase().includes(q)
-      || (c.nip||"").includes(q)
-      || (c.phone||"").includes(q)
-      || (c.email||"").toLowerCase().includes(q)
-      || (c.city||"").toLowerCase().includes(q);
+    var persons=contactPersons(c);
+    var hay=fold([c.name,c.nip,c.email,c.phone,c.street,c.postal,c.city,c.notes,(c.tags||[]).join(" ")]
+      .concat(persons.map(function(x){return [x.name,x.email,x.phone,personRoleLabel(x.role)].join(" ");})).join(" "));
+    if(hay.indexOf(q)>=0)return true;
+    // numer telefonu / NIP bez spacji i myślników
+    if(qd.length>=3){
+      return digits(c.nip).indexOf(qd)>=0||digits(c.phone).indexOf(qd)>=0
+        ||persons.some(function(x){return digits(x.phone).indexOf(qd)>=0;});
+    }
+    return false;
   });
 
   function afterSave(){ setEditing(null); load(); }
   function doDelete(c){
     sbApi.deleteContact(c.id).then(function(){ setConfirmDel(null); setDetail(null); load(); })
-      .catch(function(e){ setErr((e&&e.message)||"Błąd usuwania"); });
+      .catch(function(e){ setErr((e&&e.message)||"Błąd usuwania"); setConfirmDel(null); });
   }
+  var anyFilter=kindFilter!=="all"||typeFilter!=="all"||!!tagFilter||!!search.trim();
+  function clearAll(){ setSearch(""); setKindFilter("all"); setTypeFilter("all"); setTagFilter(null); }
 
-  function chip(label,active,onClick,color){
-    return ce(Pill,{key:label,small:true,label:label,active:active,onClick:onClick});
-  }
+  var kindItems=[{key:"all",label:"Wszystkie",count:contacts.length,active:kindFilter==="all"}]
+    .concat(CONTACT_KINDS.map(function(k){return {key:k.id,label:k.label,count:countKind(k.id),active:kindFilter===k.id};}));
+  var typeItems=[{key:"all",label:"Wszystkie",count:contacts.length,active:typeFilter==="all"}]
+    .concat(CONTACT_TYPES.map(function(t){return {key:t.id,label:t.label,count:countType(t.id),active:typeFilter===t.id};}));
+  var tagItems=[{key:"",label:"Wszystkie",active:!tagFilter}]
+    .concat(allTags.map(function(t){return {key:t,label:"#"+t,active:tagFilter===t};}));
+  function labelOf(items,key){ var it=items.filter(function(x){return x.key===key;})[0]; return it?it.label:"Wszystkie"; }
 
-  return ce("div",{style:{maxWidth:1000,margin:"0 auto"}},
-    // Header
-    ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:10}},
-      ce("div",null,
-        ce("div",{style:{fontSize:20,fontWeight:800}},"Kontrahenci"),
-        ce("div",{style:{fontSize:12,color:"var(--t3)",marginTop:2}}, contacts.length+" w bazie")),
-      ce("button",{onClick:function(){setEditing({});},style:btn({padding:"10px 18px",background:"var(--violet)",color:"#fff"})},"+ Nowy kontrahent")
+  return ce("div",{style:{maxWidth:1280,margin:"0 auto"}},
+    ce(PageHeader,{title:"Kontakty",subtitle:contacts.length+" w bazie"+(anyFilter?" · pokazano "+filtered.length:""),
+      actions:ce(Btn,{variant:"primary",onClick:function(){setEditing({});}},"+ Nowy kontakt")}),
+
+    ce(ErrBox,{text:err}),
+
+    // Szukaj + filtry
+    ce(Panel,null,
+      ce("input",{type:"search",value:search,onChange:function(e){setSearch(e.target.value);},"aria-label":"Szukaj",
+        placeholder:"Szukaj: nazwa, osoba kontaktowa, NIP, telefon, e-mail, adres, notatka…",style:S.input}),
+      ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
+        ce(FilterMenu,{label:"Rodzaj",valueLabel:labelOf(kindItems,kindFilter),active:kindFilter!=="all",items:kindItems,onPick:function(it){setKindFilter(it.key);}}),
+        ce(FilterMenu,{label:"Typ",valueLabel:labelOf(typeItems,typeFilter),active:typeFilter!=="all",items:typeItems,onPick:function(it){setTypeFilter(it.key);}}),
+        allTags.length?ce(FilterMenu,{label:"Tag",valueLabel:tagFilter?"#"+tagFilter:"Wszystkie",active:!!tagFilter,items:tagItems,onPick:function(it){setTagFilter(it.key||null);}}):null),
+      anyFilter?ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
+        search.trim()?ce(FilterTag,{label:"„"+search.trim()+"”",onClear:function(){setSearch("");}}):null,
+        kindFilter!=="all"?ce(FilterTag,{label:labelOf(kindItems,kindFilter),onClear:function(){setKindFilter("all");}}):null,
+        typeFilter!=="all"?ce(FilterTag,{label:labelOf(typeItems,typeFilter),onClear:function(){setTypeFilter("all");}}):null,
+        tagFilter?ce(FilterTag,{label:"#"+tagFilter,onClear:function(){setTagFilter(null);}}):null,
+        ce(Btn,{variant:"ghost",size:"sm",onClick:clearAll},"Wyczyść wszystko")):null
     ),
-
-    err&&ce("div",{style:{background:"#fef2f2",border:"1px solid #fca5a5",borderRadius:8,padding:"10px 12px",fontSize:12,color:"#b91c1c",marginBottom:12}}, err),
-
-    // Wyszukiwarka + filtry
-    ce("input",{value:search,onChange:function(e){setSearch(e.target.value);},placeholder:"Szukaj: nazwa, NIP, telefon, e-mail, miasto…",style:Object.assign({},inp,{marginBottom:10})}),
-    ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:allTags.length?8:16}},
-      chip("Wszyscy",roleFilter==="all",function(){setRoleFilter("all");}),
-      chip("Klienci",roleFilter==="klient",function(){setRoleFilter("klient");}),
-      chip("Dostawcy",roleFilter==="dostawca",function(){setRoleFilter("dostawca");},"#059669")
-    ),
-    allTags.length?ce("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}},
-      chip("Wszystkie tagi",!tagFilter,function(){setTagFilter(null);}),
-      allTags.map(function(t){ return chip("#"+t,tagFilter===t,function(){setTagFilter(tagFilter===t?null:t);}); })
-    ):null,
 
     // Lista
-    loading?ce("div",{style:{fontSize:14,color:"var(--t3)",padding:"30px 0",textAlign:"center"}},"Ładuję…"):
-    filtered.length===0?ce("div",{style:{fontSize:14,color:"var(--t3)",padding:"40px 0",textAlign:"center"}},
-      contacts.length===0?"Brak kontrahentów. Dodaj pierwszego przyciskiem „+ Nowy kontrahent”.":"Brak wyników dla podanych filtrów."):
-    ce("div",{style:{display:"grid",gap:8}},
-      filtered.map(function(c){
-        var rc=ROLE_COLORS[c.role]||ROLE_COLORS.klient;
-        var addr=[c.postal,c.city].filter(Boolean).join(" ");
-        return ce("div",{key:c.id,onClick:function(){setDetail(c);},
-          style:{background:"var(--bg)",border:"1.5px solid var(--bd2)",borderRadius:12,padding:"12px 16px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}},
-          ce("div",{style:{minWidth:0,flex:1}},
-            ce("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:3,flexWrap:"wrap"}},
-              ce("span",{style:{fontSize:15,fontWeight:700,color:"var(--t1)"}}, c.name||"—"),
-              ce("span",{style:{fontSize:10,fontWeight:700,padding:"1px 8px",borderRadius:20,background:rc.bg,color:rc.color}}, ROLE_LABELS[c.role]||c.role),
-              (c.tags||[]).slice(0,3).map(function(t){return ce("span",{key:t,style:{fontSize:10,color:"var(--t3)",background:"var(--bg2)",padding:"1px 7px",borderRadius:20}},"#"+t);})
-            ),
-            ce("div",{style:{fontSize:12,color:"var(--t3)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},
-              [c.nip?"NIP "+c.nip:null, c.phone||null, c.email||null, addr||null].filter(Boolean).join("  ·  ")||"—")
-          ),
-          ce("div",{style:{display:"flex",gap:6}},
-            ce("button",{onClick:function(e){e.stopPropagation();setEditing(c);},style:btn({padding:"6px 10px",background:"var(--bg2)",color:"var(--t2)",border:"1.5px solid var(--bd2)",fontSize:12})},"Edytuj"),
-            ce("button",{onClick:function(e){e.stopPropagation();setConfirmDel(c);},style:btn({padding:"6px 10px",background:"transparent",color:"#dc2626",fontSize:12})},"Usuń")
-          )
-        );
-      })
+    loading?ce("div",{style:{fontSize:14,color:"var(--t2)",padding:"30px 0",textAlign:"center"}},"Ładuję…"):
+    filtered.length===0?ce("div",{style:{fontSize:14,color:"var(--t2)",padding:"40px 0",textAlign:"center"}},
+      contacts.length===0?"Brak kontaktów. Dodaj pierwszy przyciskiem „+ Nowy kontakt”.":"Brak wyników dla podanych filtrów."):
+    ce("div",null,
+      ce("div",{className:"pd-crow pd-crow-head","aria-hidden":"true"},
+        ["Nazwa","Osoba kontaktowa","Mail, telefon","Adres","NIP","Notatka",""].map(function(h,i){
+          return ce("div",{key:i,style:S.label},h);
+        })),
+      ce("div",{style:{display:"grid",gap:8}},
+        filtered.map(function(c){
+          return ce(ContactRow,{key:c.id,contact:c,
+            onOpen:function(){setDetail(c);},
+            onEdit:function(){setEditing(c);}});
+        }))
     ),
 
     editing!==null&&ce(ModalContact,{contact:editing,onClose:function(){setEditing(null);},onSave:afterSave}),
     detail!==null&&ce(ContactDetail,{contact:detail,onClose:function(){setDetail(null);},
       onEdit:function(c){setDetail(null);setEditing(c);},
       onDelete:function(c){setConfirmDel(c);}}),
-    confirmDel!==null&&ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.38)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16},onClick:function(){setConfirmDel(null);}},
-      ce("div",{onClick:function(e){e.stopPropagation();},style:{background:"var(--bg)",borderRadius:16,padding:"22px 20px",maxWidth:380,boxShadow:"0 20px 60px rgba(0,0,0,0.20)"}},
-        ce("div",{style:{fontSize:15,fontWeight:700,marginBottom:8}},"Usunąć kontrahenta?"),
-        ce("div",{style:{fontSize:13,color:"var(--t3)",marginBottom:16}}, "„"+(confirmDel.name||"")+"” zostanie usunięty. Powiązane wyceny i faktury pozostaną (odłączone od kontrahenta)."),
-        ce("div",{style:{display:"flex",gap:10}},
-          ce("button",{onClick:function(){setConfirmDel(null);},style:btn({flex:1,padding:"10px 0",background:"var(--bg2)",color:"var(--t2)",border:"1.5px solid var(--bd2)"})},"Anuluj"),
-          ce("button",{onClick:function(){doDelete(confirmDel);},style:btn({flex:1,padding:"10px 0",background:"#dc2626",color:"#fff"})},"Usuń")
-        )
-      )
-    )
+    confirmDel!==null&&ce(Overlay,{z:1100,maxWidth:400,onClose:function(){setConfirmDel(null);}},
+      ce("div",{style:{fontSize:15,fontWeight:700,marginBottom:8}},"Usunąć kontakt?"),
+      ce("div",{style:{fontSize:13,color:"var(--t2)",marginBottom:16}}, "„"+(confirmDel.name||"")+"” zostanie usunięty. Powiązane wyceny i faktury pozostaną (odłączone od kontaktu)."),
+      ce("div",{style:{display:"flex",gap:10}},
+        ce(Btn,{variant:"secondary",style:{flex:1},onClick:function(){setConfirmDel(null);}},"Anuluj"),
+        ce(Btn,{variant:"danger",style:{flex:1},onClick:function(){doDelete(confirmDel);}},"Usuń")))
   );
 }

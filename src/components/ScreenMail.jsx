@@ -2468,7 +2468,7 @@ export function ScreenMail(p){
   var sset=us(null),userSettings=sset[0],setUserSettings=sset[1];
   // Szablony z bazy — null = ładowanie, [] = puste, [...] = załadowane
   var sdbt=us(null),dbTemplates=sdbt[0],setDbTemplates=sdbt[1];
-  // Kontrahenci (baza Kontrahenci) — do podpowiedzi w polu "Do:", niezależnie od wycen
+  // Kontrahenci (baza Kontakty) — do podpowiedzi w polu "Do:", niezależnie od wycen
   var sctc=us([]),contacts=sctc[0],setContacts=sctc[1];
 
   var selClient=clients.find(function(c){return String(c.id)===String(selClientId);})||null;
@@ -2817,7 +2817,7 @@ export function ScreenMail(p){
   // cb woła się dwa razy: od razu z lokalnymi, potem po dociągnięciu historii z Supabase.
   function suggestRecipients(q,cb,withClients){
     var fc=withClients?clients.filter(function(c){return c.email&&((c.name||"").toLowerCase().includes(q)||c.email.toLowerCase().includes(q));}).map(function(c){return {email:c.email,name:c.name,clientId:c.id,quoteNo:c.quote_no||null};}):[];
-    // Kontrahenci (baza Kontrahenci) — dopisz tych, których nie ma jeszcze wśród klientów z wycen
+    // Kontrahenci (baza Kontakty) — dopisz tych, których nie ma jeszcze wśród klientów z wycen
     contacts.filter(function(c){return c.email&&((c.name||"").toLowerCase().includes(q)||c.email.toLowerCase().includes(q));}).forEach(function(c){
       if(!fc.find(function(x){return x.email.toLowerCase()===c.email.toLowerCase();}))fc.push({email:c.email,name:c.name});
     });
