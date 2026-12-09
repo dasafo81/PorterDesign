@@ -3,6 +3,13 @@ export const config = { runtime: 'edge' };
 const WINDOW_MS = 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 20;
 const MAX_BODY_BYTES = 256 * 1024;
+// Żądania z dokumentem (PDF) albo obrazem — np. odczyt faktury kosztowej — mogą być większe.
+const MAX_DOC_BODY_BYTES = 3 * 1024 * 1024;
+
+function hasFileBlock(payload) {
+  return Array.isArray(payload?.messages) && payload.messages.some((m) =>
+    Array.isArray(m?.content) && m.content.some((b) => b && (b.type === 'document' || b.type === 'image')));
+}
 const buckets = new Map();
 
 function json(data, status, extraHeaders = {}) {
@@ -95,12 +102,16 @@ export default async function handler(req) {
     if (!quota.allowed) return json({ error: { message: 'Limit użycia AI został osiągnięty. Spróbuj ponownie później.' } }, 429, { ...cors, 'Retry-After': '3600' });
 
     const body = await req.text();
-    if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
+    const bodyBytes = new TextEncoder().encode(body).length;
+    if (bodyBytes > MAX_DOC_BODY_BYTES) {
       return json({ error: { message: 'Żądanie jest zbyt duże.' } }, 413, cors);
     }
     let payload;
     try { payload = JSON.parse(body); } catch {
       return json({ error: { message: 'Nieprawidłowy JSON.' } }, 400, cors);
+    }
+    if (bodyBytes > MAX_BODY_BYTES && !hasFileBlock(payload)) {
+      return json({ error: { message: 'Żądanie jest zbyt duże.' } }, 413, cors);
     }
     if (!payload || !Array.isArray(payload.messages) || payload.messages.length < 1 ||
         payload.messages.length > 40 || typeof payload.system !== 'string' ||

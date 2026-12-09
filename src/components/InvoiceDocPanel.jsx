@@ -30,6 +30,8 @@ export default function InvoiceDocPanel(p){
   var [drag,setDrag]=useState(false);
   var [err,setErr]=useState(null);
   var [busy,setBusy]=useState(false);
+  var [aiBusy,setAiBusy]=useState(false);
+  var [aiMsg,setAiMsg]=useState(null);   // {ok:bool,text:string}
 
   var hasSaved=!!(p.saved&&p.saved.path)&&!p.removed;
   var has=!!p.pending||hasSaved;
@@ -39,6 +41,7 @@ export default function InvoiceDocPanel(p){
   function pick(file){
     setErr(null);
     if(!file) return;
+    setAiMsg(null);
     if(INVOICE_DOC_TYPES.indexOf(file.type)<0){ setErr("Dozwolone formaty: PDF, JPG, PNG, WEBP, HEIC."); return; }
     if(file.size>INVOICE_DOC_MAX_BYTES){ setErr("Plik jest za duży (limit 10 MB)."); return; }
     p.onPick(file);
@@ -53,6 +56,15 @@ export default function InvoiceDocPanel(p){
     }
     setBusy(true);
     openInvoiceDoc(p.saved.path).catch(function(e){setErr(e.message||"Nie udało się otworzyć pliku");}).then(function(){setBusy(false);});
+  }
+
+  function extract(){
+    setErr(null); setAiMsg(null); setAiBusy(true);
+    p.onExtract().then(function(res){
+      setAiMsg({ok:true,text:res});
+    }).catch(function(e){
+      setAiMsg({ok:false,text:(e&&e.message)||"Nie udało się odczytać dokumentu"});
+    }).then(function(){setAiBusy(false);});
   }
 
   return ce("div",{style:S.card},
@@ -82,6 +94,11 @@ export default function InvoiceDocPanel(p){
           ce("div",{style:{fontSize:22,marginBottom:4}},"⬆️"),
           ce("div",{style:{fontWeight:600,color:"var(--t1)"}},"Przeciągnij fakturę lub kliknij, aby wybrać plik"),
           ce("div",{style:{fontSize:11,marginTop:4}},"PDF, JPG, PNG, WEBP lub HEIC, do 10 MB — np. faktura zagraniczna albo od firmy spoza KSeF")),
+    has&&p.onExtract&&ce("div",{style:{marginTop:10}},
+      ce(Btn,{variant:"outline",icon:"\u2728",disabled:aiBusy,onClick:extract},
+        aiBusy?"Czytam dokument\u2026":"Odczytaj dane z dokumentu (AI)"),
+      ce("span",{style:{fontSize:11,color:"var(--t2)",marginLeft:10}},"Uzupełni numer, daty, dostawcę, walutę i pozycje \u2014 sprawdź przed zapisem.")),
+    aiMsg&&ce("div",{style:{marginTop:8,fontSize:12,lineHeight:1.5,whiteSpace:"pre-line",color:aiMsg.ok?"var(--grd)":"var(--red)"}},(aiMsg.ok?"\u2705 ":"\u26A0\uFE0F ")+aiMsg.text),
     err&&ce("div",{style:{marginTop:8,fontSize:12,color:"var(--red)"}},"⚠️ "+err),
     p.hint&&ce("div",{style:{marginTop:8,fontSize:11,color:"var(--t2)",lineHeight:1.5}},p.hint)
   );

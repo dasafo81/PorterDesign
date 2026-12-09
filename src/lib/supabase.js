@@ -567,11 +567,14 @@ export const sbApi = {
     });
   },
   // Pobiera dokument jako blob: URL (do podglądu w nowej karcie). Wywołujący zwalnia URL.
-  getInvoiceDocUrl: function(path){
+  getInvoiceDocBlob: function(path){
     return sbStorageFetch("GET","object/authenticated/invoice-docs/"+path).then(function(r){
       if(!r.ok)return storageError(r,"Nie udało się pobrać pliku ("+r.status+")");
-      return r.blob().then(function(b){return URL.createObjectURL(b);});
+      return r.blob();
     });
+  },
+  getInvoiceDocUrl: function(path){
+    return sbApi.getInvoiceDocBlob(path).then(function(b){return URL.createObjectURL(b);});
   },
   // Usuwa plik ze Storage; brak pliku nie jest błędem.
   deleteInvoiceDoc: function(path){

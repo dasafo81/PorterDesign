@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { sbApi, ksefApi } from '../lib/supabase.js';
 import { S } from './ui.jsx';
 import InvoiceDocPanel, { openInvoiceDoc } from './InvoiceDocPanel.jsx';
+import { extractInvoiceData, loadSavedDocBlob } from '../lib/invoiceAI.js';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { InlineEdit, SELLER, hasBuiltinCatalog } from '../constants/data.js';
 import { syncReferralStatements, buildCommissionStatementHtml, DOC_PROWIZJA } from '../lib/referrals.js';
@@ -825,6 +826,65 @@ export function InvoiceEditor(p){
     return sum%11!==(+s.charAt(9));
   }
 
+  // Odczyt dokumentu przez AI: wstawia wynik do formularza (użytkownik sprawdza i zapisuje sam).
+  // Zwraca podsumowanie do pokazania w panelu dokumentu.
+  function extractFromDoc(){
+    var srcPromise=docFile?Promise.resolve(docFile):(savedDoc&&!docRemoved?loadSavedDocBlob(savedDoc.path):Promise.reject(new Error("Brak pliku do odczytu")));
+    return srcPromise.then(extractInvoiceData).then(function(d){
+      var notes=[], sup=d.supplier||{};
+      if(d.number){ setPurchaseNumber(d.number); }
+      if(d.issue_date){ setIssueDate(d.issue_date); }
+      setSaleDate(d.sale_date||d.issue_date||saleDate);
+      if(d.due_date){ setDueDate(d.due_date); }
+      if(d.payment_method&&PAYMENT_METHODS.indexOf(d.payment_method)>=0) setPayMethod(d.payment_method);
+
+      // Dostawca: nie nadpisujemy kontrahenta wybranego z bazy.
+      var foreign=isForeign;
+      if(contactId){
+        notes.push("Dostawca wybrany z bazy kontrahentów został bez zmian.");
+      } else if(sup.name||sup.tax_id){
+        var taxId=sup.tax_id.replace(/[\s.\-]/g,"");
+        var prefix=(/^[A-Za-z]{2}/.exec(taxId)||[""])[0].toUpperCase();
+        foreign=(!!prefix&&prefix!=="PL")||(!!sup.country&&!/^(pl|polska|poland|polen)$/i.test(sup.country));
+        if(sup.name) setBuyerName(sup.name);
+        if(taxId) setBuyerNip(foreign?taxId.toUpperCase():taxId.replace(/^PL/i,""));
+        if(sup.address) setBuyerAddr(sup.address);
+        if(sup.postal) setBuyerPostal(sup.postal);
+        if(sup.city) setBuyerCity(sup.city);
+        if(sup.email) setBuyerEmail(sup.email);
+        setIsForeign(foreign);
+        if(foreign) setCountry(sup.country||"");
+      }
+
+      var cur=d.currency||currency;
+      setCurrency(cur);
+      if(cur!=="PLN"&&!(parseFloat(String(rate).replace(",","."))>0)) notes.push("Dokument jest w "+cur+" — wpisz kurs do PLN (np. średni NBP z dnia poprzedzającego).");
+      if(cur==="PLN"&&rate) setRate("");
+
+      // Pozycje: jeśli użytkownik już coś wpisał, pytamy przed zastąpieniem.
+      var hasOwn=items.some(function(it){return String(it.name||"").trim()||(+it.line_gross||0)!==0;});
+      var newItems=d.items.map(function(it,i){
+        var unitNet=it.net/it.quantity;
+        var unit=UNITS.indexOf(it.unit)>=0?it.unit:(settings.default_unit||"szt");
+        var nums=calcLine(unitNet,it.quantity,it.vat_rate);
+        return Object.assign({name:it.name||"Pozycja "+(i+1),quantity:it.quantity,unit:unit,unit_net:unitNet,vat_rate:it.vat_rate},nums,
+          {unit_gross:+(nums.line_gross/it.quantity).toFixed(4),position:i+1,pkwiu:""});
+      });
+      if(!newItems.length){
+        notes.push("Nie rozpoznano pozycji — uzupełnij je ręcznie.");
+      } else if(!hasOwn||window.confirm("Zastąpić dotychczasowe pozycje faktury ("+items.length+") pozycjami odczytanymi z dokumentu ("+newItems.length+")?")){
+        setItems(newItems);
+        var gross=round2(newItems.reduce(function(a,it){return a+it.line_gross;},0));
+        if(d.total_gross!=null&&Math.abs(gross-d.total_gross)>0.02)
+          notes.push("Suma odczytanych pozycji ("+fmtMoney(gross,cur)+" brutto) różni się od kwoty na dokumencie ("+fmtMoney(d.total_gross,cur)+") — sprawdź pozycje i stawki VAT.");
+      } else {
+        notes.push("Pozycje zostały bez zmian.");
+      }
+      var got=[d.number&&"numer",d.issue_date&&"daty",sup.name&&"dostawca",d.currency&&"waluta",newItems.length&&("pozycje: "+newItems.length)].filter(Boolean);
+      return "Odczytano: "+(got.join(", ")||"nic")+". Sprawdź dane przed zapisem."+(notes.length?"\n"+notes.join("\n"):"");
+    });
+  }
+
   function validate(){
     if(!buyerName.trim()) return direction==="zakup"?"Brak nazwy sprzedawcy (kontrahenta)":"Brak nazwy nabywcy";
     if(isFx&&!(rateNum>0)) return "Podaj kurs waluty "+curCode+" do PLN (np. kurs średni NBP z dnia poprzedzającego wystawienie faktury)";
@@ -1199,7 +1259,7 @@ export function InvoiceEditor(p){
         ce("div",{style:{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}},
           ce("select",{style:Object.assign({},inp,{maxWidth:120}),value:currency,
             onChange:function(e){setCurrency(e.target.value);}},
-            CURRENCIES.map(function(c){return ce("option",{key:c,value:c},c);})),
+            (CURRENCIES.indexOf(currency)<0?CURRENCIES.concat([currency]):CURRENCIES).map(function(c){return ce("option",{key:c,value:c},c);})),
           isFx&&ce("div",{style:{display:"flex",alignItems:"center",gap:8}},
             ce("span",{style:{fontSize:13,color:"var(--t2)",whiteSpace:"nowrap"}},"1 "+curCode+" ="),
             ce("input",{style:Object.assign({},inp,{width:110,textAlign:"right"}),value:rate,inputMode:"decimal",placeholder:"4,2500",
@@ -1213,7 +1273,7 @@ export function InvoiceEditor(p){
 
     // ── SEKCJA: Dokument od dostawcy (PDF / skan) — faktury spoza KSeF i zagraniczne ──
     direction==="zakup"&&ce(InvoiceDocPanel,{
-      saved:savedDoc, pending:docFile, removed:docRemoved,
+      saved:savedDoc, pending:docFile, removed:docRemoved, onExtract:extractFromDoc,
       onPick:function(f){setDocFile(f);setDocRemoved(false);},
       onRemove:function(){
         if(docFile){setDocFile(null);}      // wycofanie świeżo wybranego pliku
