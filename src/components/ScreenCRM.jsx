@@ -908,7 +908,7 @@ export function ModalDeal(p){
       if(!full)throw new Error("Nie udało się pobrać faktury.");
       if(!res[3])throw new Error("Brak pliku OWU na serwerze ("+OWU_URL+").");
       var number=full.number||"";
-      return buildInvoicePdfFile(full,res[1]||{},null).then(function(invFile){
+      return buildInvoicePdfFile(full,res[1]||{}).then(function(invFile){
       var fname=invFile.name;
       var gross=billFmt(full.total_gross);
       var due=full.due_date?String(full.due_date).split("-").reverse().join("."):"";
@@ -1347,7 +1347,7 @@ export function ModalDeal(p){
       if(!full)throw new Error("Nie udało się pobrać faktury.");
       if(!res[2])throw new Error("Brak pliku OWU na serwerze ("+OWU_URL+").");
       var number=full.number||"";
-      return buildInvoicePdfFile(full,res[1]||{},null).then(function(invFile){
+      return buildInvoicePdfFile(full,res[1]||{}).then(function(invFile){
       var fname=invFile.name;
       var gross=(+full.total_gross||0).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+" zł";
       // Treść z szablonu "faktura_zaliczkowa" (Poczta → Szablony)

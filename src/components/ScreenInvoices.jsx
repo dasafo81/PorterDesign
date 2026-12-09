@@ -2974,10 +2974,15 @@ export function invoicePdfFileName(inv){
   return "Faktura-"+(inv.number||"dokument").replace(/[^\w-]+/g,"_")+".pdf";
 }
 // Zwraca Promise<string> — PDF faktury w base64 (bez prefiksu data:).
+// ksefQrUrl: gdy pominięty (undefined), adres QR liczymy sami z danych faktury (buildKsefQrUrl) —
+// dzięki temu każdy punkt wysyłki daje ten sam wynik; null wymusza brak QR.
 export function buildInvoicePdfBase64(inv,settings,ksefQrUrl){
-  return Promise.all([invoiceQrDataUri(ksefQrUrl),invoiceLogoSource()]).then(function(res){
-    var html=buildInvoicePDFHtml(inv,settings||{},ksefQrUrl,false,{qr:res[0],logo:res[1]});
-    return htmlToPdfBase64(html);
+  var qrUrlP=ksefQrUrl===undefined?buildKsefQrUrl(inv,settings||{}):Promise.resolve(ksefQrUrl);
+  return qrUrlP.then(function(qrUrl){
+    return Promise.all([invoiceQrDataUri(qrUrl),invoiceLogoSource()]).then(function(res){
+      var html=buildInvoicePDFHtml(inv,settings||{},qrUrl,false,{qr:res[0],logo:res[1]});
+      return htmlToPdfBase64(html);
+    });
   }).then(function(b64){
     if(!b64)throw new Error("Nie udało się wygenerować PDF faktury.");
     return b64;
