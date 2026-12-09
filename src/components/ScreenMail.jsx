@@ -190,6 +190,39 @@ function appPdfName(id,client){
   var no=client.quote_no?" "+String(client.quote_no).replace(/\//g,"-"):"";
   return (id==="pdf_oferta"?"Zam\u00f3wienie":"Oferta")+no+" - "+who+".pdf";
 }
+// Podgląd załącznika w nowej karcie: PDF i obrazy (plik z dysku, z przekazywanej wiadomości, z szablonu).
+// Zwraca false dla typów, których przeglądarka nie wyświetli (Word, Excel…) — wtedy nie ma przycisku.
+function attPreviewMime(att){
+  if(!att||att.pending||att.error)return null;
+  var ct=(att.file&&att.file.type)||att.contentType||"";
+  var ext=((att.name||"").match(/\.([a-z0-9]+)$/i)||[])[1];
+  ext=(ext||"").toLowerCase();
+  if(ct==="application/pdf"||ext==="pdf")return "application/pdf";
+  if(ct.indexOf("image/")===0&&ct!=="image/tiff")return ct;
+  var imgExt={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml"};
+  return imgExt[ext]||null;
+}
+function canPreviewAtt(att){
+  if(!attPreviewMime(att))return false;
+  return !!(att.type==="upload"&&att.file)||!!(att.type==="fwd"&&att.contentBytes)||!!(att.type==="template"&&att.url);
+}
+function previewAtt(att){
+  var mime=attPreviewMime(att);
+  if(!mime)return;
+  if(att.type==="template"&&att.url){window.open(att.url,"_blank");return;}
+  var blob=null;
+  if(att.type==="upload"&&att.file){
+    blob=att.file.type===mime?att.file:att.file.slice(0,att.file.size,mime);
+  } else if(att.type==="fwd"&&att.contentBytes){
+    var bin=atob(att.contentBytes),arr=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    blob=new Blob([arr],{type:mime});
+  }
+  if(!blob)return;
+  var url=URL.createObjectURL(blob);
+  window.open(url,"_blank");
+  setTimeout(function(){URL.revokeObjectURL(url);},60000);
+}
 function previewPdfB64(b64){
   var bin=atob(b64),arr=new Uint8Array(bin.length);
   for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
@@ -568,11 +601,13 @@ function AttachmentsSection(p){
           background:"var(--bg3)",border:"1px solid var(--bd2)",fontSize:12}},
           ce("span",{style:{fontSize:13}},att.type==="app"?"\uD83D\uDCC4":att.type==="template"?"\uD83D\uDCCE":"\uD83D\uDCCE"),
           ce("span",{
-            onClick:att.type==="pdfdata"&&att.contentBytes?function(){previewPdfB64(att.contentBytes);}:undefined,
+            onClick:att.type==="pdfdata"&&att.contentBytes?function(){previewPdfB64(att.contentBytes);}:(canPreviewAtt(att)?function(){previewAtt(att);}:undefined),
             title:att.type==="pdfdata"&&att.contentBytes?"Kliknij, aby zobaczy\u0107 PDF":att.name,
             style:{color:att.type==="pdfdata"&&att.contentBytes?"var(--violet)":"var(--t1)",maxWidth:att.type==="pdfdata"?320:140,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
               cursor:att.type==="pdfdata"&&att.contentBytes?"pointer":"default",textDecoration:att.type==="pdfdata"&&att.contentBytes?"underline":"none"}},att.name),
           att.type==="pdfdata"&&att.contentBytes?ce("button",{onClick:function(){previewPdfB64(att.contentBytes);},
+            style:{border:"1px solid var(--bd2)",background:"var(--bg2)",borderRadius:12,cursor:"pointer",fontSize:10,fontWeight:700,color:"var(--t2)",padding:"2px 8px"}},"\uD83D\uDC41 Podgl\u0105d"):null,
+          canPreviewAtt(att)?ce("button",{onClick:function(){previewAtt(att);},title:"Otw\u00f3rz podgl\u0105d w nowej karcie",
             style:{border:"1px solid var(--bd2)",background:"var(--bg2)",borderRadius:12,cursor:"pointer",fontSize:10,fontWeight:700,color:"var(--t2)",padding:"2px 8px"}},"\uD83D\uDC41 Podgl\u0105d"):null,
           att.pending
             ?ce("span",{style:{fontSize:10,color:"var(--t3)",fontWeight:600}},att.type==="fwd"?"pobieram\u2026":"generuj\u0119 PDF\u2026")
