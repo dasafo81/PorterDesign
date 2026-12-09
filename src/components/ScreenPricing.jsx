@@ -525,7 +525,7 @@ var MISSING_FIELDS = [
 ];
 
 // ── Zakładka: Produkty (dawny Katalog) ───────────────────────────────────────
-// Lewa lista kategorii + tabela: Nazwa | Producent | Cena detaliczna brutto | Cena zakupu netto | Cena zakupu hurt netto.
+// Lewa lista kategorii + tabela: Nazwa | Producent | Cena brutto | Cena netto | Cena belkowa netto.
 // Kategorie to widok nad grupami katalogu (group_id w bazie bez zmian — nadpisania i produkty własne zostają).
 var CAT_DEFS = [
   { id: "tkaniny",       label: "Tkaniny",                        groups: ["tkaniny"] },
@@ -830,9 +830,9 @@ function TabCatalog(p) {
           ce("thead", null, ce("tr", null,
             ce("th", { style: Object.assign({}, TH, { minWidth: 220 }) }, "Nazwa"),
             ce("th", { style: Object.assign({}, TH, { minWidth: 130 }) }, "Producent"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena detaliczna brutto"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena zakupu netto"),
-            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena zakupu hurt netto"),
+            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena brutto"),
+            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena netto"),
+            ce("th", { style: Object.assign({}, TH, { textAlign: "right" }) }, "Cena belkowa netto"),
             ce("th", { style: Object.assign({}, TH, { width: 1 }), "aria-label": "Akcje" }, ""))),
           ce("tbody", null,
             shown.map(function(it, idx) {
