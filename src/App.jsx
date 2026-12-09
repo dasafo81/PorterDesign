@@ -24,6 +24,8 @@ import { ScreenCRM, CRMKalendarz, CRM_STAGES, ORDER_STEPS, dealTotal, OWU_URL, O
 import { gcalWaitReady, gcalGetToken, gcalHasValidToken } from './lib/gcal.js';
 import { loadSystemTemplate, HIDDEN_IN_COMPOSE, stripClosingGreeting } from './lib/mailTemplates.js';
 import { S } from './components/ui.jsx';
+import { InquiryMailPanel } from './components/InquiryMailPanel.jsx';
+import { inquiryQuoteHtml, htmlToPlain, stripForwardHeader } from './lib/inquiryMail.js';
 const ce = React.createElement;
 
 // \u2500\u2500 Leniwe ekrany \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -1352,6 +1354,19 @@ export function App(p){
     return cands.length?cands[0].email:"";
   }
   // Znacznik wysłania wyceny klientowi (deals.quote_sent_at, migracja 0069) — widoczny w karcie deala.
+  // Zapytanie klienta (mail, bez nagłówków forwardu) zapisane na karcie — clients.inquiry_mail (migracja 0081).
+  // Osobny PATCH (nie przez updateClient/autosave), a świeży updated_at wraca do stanu, żeby karta nie uznała się za nieaktualną.
+  function saveInquiryMail(inq){
+    var cid=curClient&&curClient.id;
+    if(!cid)return Promise.resolve();
+    var val=inq?Object.assign({},inq,{saved_at:new Date().toISOString()}):null;
+    return sbApi.updateClient(cid,{inquiry_mail:val}).then(function(rows){
+      var fresh=Array.isArray(rows)?rows[0]:rows;
+      setClients(function(cs){return cs.map(function(cl){return cl.id===cid?mg(cl,{inquiry_mail:val,updated_at:(fresh&&fresh.updated_at)||cl.updated_at}):cl;});});
+    }).catch(function(e){
+      alert("Nie uda\u0142o si\u0119 zapisa\u0107 zapytania na karcie klienta (czy uruchomiona migracja 0081 w Supabase?): "+((e&&e.message)||""));
+    });
+  }
   // Wołane dopiero po udanej wysyłce (ModalClientEmail → onSent).
   function markQuoteSent(kind){
     if(!curDeal)return;
@@ -3292,7 +3307,7 @@ export function App(p){
     showWinModal?ce(ModalWindow,{onOk:newWin,onClose:function(){setShowWinModal(false);}}):null,
     showVariantAdvisor&&curClient?ce(ModalVariantAdvisor,{client:curClient,onApply:applyVariantAdvisor,onClose:function(){setShowVariantAdvisor(false);}}):null,
     showFabricModal?ce(ModalFabricOrder,{client:curClient,onClose:function(){setShowFabricModal(false);}}):null,
-    showEmailModal?ce(ModalClientEmail,{client:curClient,pdfHtml:emailPdf&&emailPdf.html,pdfName:emailPdf&&emailPdf.name,subject:emailPdf&&emailPdf.subject,body:emailPdf&&emailPdf.body,to:emailPdf&&emailPdf.to,title:emailPdf&&emailPdf.title,template:emailPdf&&emailPdf.template,noTemplates:emailPdf&&emailPdf.noTemplates,tplFiles:emailPdf&&emailPdf.tplFiles,attachFiles:emailPdf&&emailPdf.attachFiles,onSent:emailPdf&&emailPdf.onSent,onClose:function(){setShowEmailModal(false);setEmailPdf(null);}}):null,
+    showEmailModal?ce(ModalClientEmail,{client:curClient,pdfHtml:emailPdf&&emailPdf.html,pdfName:emailPdf&&emailPdf.name,subject:emailPdf&&emailPdf.subject,body:emailPdf&&emailPdf.body,to:emailPdf&&emailPdf.to,title:emailPdf&&emailPdf.title,template:emailPdf&&emailPdf.template,noTemplates:emailPdf&&emailPdf.noTemplates,tplFiles:emailPdf&&emailPdf.tplFiles,attachFiles:emailPdf&&emailPdf.attachFiles,onSent:emailPdf&&emailPdf.onSent,onInquirySave:saveInquiryMail,onClose:function(){setShowEmailModal(false);setEmailPdf(null);}}):null,
     showAIModal?ce(ModalAIValuation,{brandName:brandName,onClose:function(){setShowAIModal(false);},addClient:addClient,setClients:setClients,setCurClientId:setCurClientId,setScreen:setScreen}):null,
     showOfflineModal?ce(ModalOfflineQuotes,{show:showOfflineModal,onClose:function(){setShowOfflineModal(false);},setClients:setClients}):null,
     showHistoryModal&&curClient?ce(ModalClientHistory,{
@@ -3670,6 +3685,8 @@ export function ModalClientEmail(p){
   var s8=useState(null),sendErr=s8[0],setSendErr=s8[1];
   var s9=useState(null),settings=s9[0],setSettings=s9[1];
   var s12=useState([]),extraAtts=s12[0],setExtraAtts=s12[1];
+  // Zapytanie klienta (mail) doklejane jako cytat pod odpowiedzią — patrz InquiryMailPanel
+  var sQ=useState(null),quote=sQ[0],setQuote=sQ[1];
   var extraAttInputRef=React.useRef(null);
   var pdfName=p.pdfName||"Oferta.pdf";
   var sigRef=React.useRef(null);
@@ -3698,6 +3715,24 @@ export function ModalClientEmail(p){
     }).catch(function(){});
     return function(){dead=true;};
   },[]);
+
+  // Treść ostatniego maila od klienta (ten sam, na który odpowiada wątek) jako zapytanie do zacytowania
+  function loadInboxInquiry(){
+    if(!replyMsg)return Promise.resolve(null);
+    return import('./msal.js').then(function(m){return m.msalGetToken();}).then(function(tok){
+      if(!tok)throw new Error("Brak po\u0142\u0105czenia z poczt\u0105 Microsoft \u2014 zaloguj si\u0119 w module Mail.");
+      return gJson(tok,"GET","/me/messages/"+replyMsg.id+"?$select=body,from,receivedDateTime,subject");
+    }).then(function(d){
+      if(!d)return null;
+      var b=d.body||{};
+      var txt=String(b.contentType).toLowerCase()==="html"?htmlToPlain(b.content):String(b.content||"");
+      var r=stripForwardHeader(txt);
+      var fr=(d.from&&d.from.emailAddress)||{};
+      var dt="";
+      try{dt=new Date(d.receivedDateTime).toLocaleString("pl-PL",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){}
+      return {text:r.text,from:r.from||fr.name||"",fromEmail:r.fromEmail||fr.address||"",date:r.date||dt,subject:r.subject||d.subject||"",source:"inbox"};
+    });
+  }
 
   // PDF wyceny + podpis z Ustawień poczty (ten sam co w module Mail); msal.js ładowany leniwie
   useEffect(function(){
@@ -3806,7 +3841,7 @@ export function ModalClientEmail(p){
       return r.status===202||r.status===204?null:r.json().catch(function(){return null;});
     });
   }
-  function sendViaDraft(tok,origId,subj,html,recips,atts){
+  function sendViaDraft(tok,origId,subj,html,recips,atts,ownQuote){
     var draftId=null;
     var start=origId
       ? gJson(tok,"POST","/me/messages/"+origId+"/createReply").then(function(d){
@@ -3814,7 +3849,8 @@ export function ModalClientEmail(p){
           var qc=(d.body&&d.body.content)||"";
           if(d.body&&String(d.body.contentType).toLowerCase()==="text")
             qc="<pre style=\"font-family:inherit;white-space:pre-wrap;margin:0\">"+qc.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</pre>";
-          var full=/<body[^>]*>/i.test(qc)?qc.replace(/<body[^>]*>/i,function(m){return m+html+"<br>";}):html+"<br>"+qc;
+          // ownQuote: html ma już własny cytat zapytania klienta — bez natywnego cytatu wątku (nie dublujemy)
+          var full=ownQuote?html:/<body[^>]*>/i.test(qc)?qc.replace(/<body[^>]*>/i,function(m){return m+html+"<br>";}):html+"<br>"+qc;
           return gJson(tok,"PATCH","/me/messages/"+draftId,{body:{contentType:"HTML",content:full},toRecipients:recips});
         })
       : gJson(tok,"POST","/me/messages",{subject:subj,body:{contentType:"HTML",content:html},toRecipients:recips}).then(function(d){draftId=d.id;});
@@ -3869,7 +3905,9 @@ export function ModalClientEmail(p){
         sig="<br><br><div style=\""+font+"font-size:13px;color:#444;\">"+sigHtml
           +(img?(sigHtml?"<br>":"")+"<img src=\"cid:signature-image\" alt=\"\" style=\"max-width:250px;height:auto;display:block;margin-top:8px;\">":"")+"</div>";
       }
-      var html="<div style=\""+font+"font-size:14px;color:#222;\">"+(sig?stripClosingGreeting(body):body)+"</div>"+sig;
+      var quoteHtml=quote?inquiryQuoteHtml(quote):"";
+      var html="<div style=\""+font+"font-size:14px;color:#222;\">"+(sig?stripClosingGreeting(body):body)+"</div>"+sig
+        +(quoteHtml?"<div style=\""+font+"\">"+quoteHtml+"</div>":"");
       var atts=[{"@odata.type":"#microsoft.graph.fileAttachment",name:pdfName,contentType:"application/pdf",contentBytes:pdfB64}].concat(extraGraphAtts);
       if(img)atts.push({"@odata.type":"#microsoft.graph.fileAttachment",name:"signature.png",contentType:img.ct,contentBytes:img.b64,isInline:true,contentId:"signature-image"});
       var recips=to.split(/[,;]/).map(function(s){return s.trim();}).filter(Boolean).map(function(a){return {emailAddress:{address:a}};});
@@ -3881,7 +3919,7 @@ export function ModalClientEmail(p){
       var inThread=!!(asReply&&replyMsg);
       // Wątek klienta albo duże załączniki (pojedyncze żądanie sendMail bywa ograniczone do ~4 MB) → szkic + załączniki osobno
       var sendReq=(inThread||attBytes>2500000)
-        ? sendViaDraft(tok,inThread?replyMsg.id:null,subject,html,recips,atts)
+        ? sendViaDraft(tok,inThread?replyMsg.id:null,subject,html,recips,atts,!!quoteHtml)
         : fetch("https://graph.microsoft.com/v1.0/me/sendMail",{
             method:"POST",headers:{"Authorization":"Bearer "+tok,"Content-Type":"application/json"},
             body:JSON.stringify({message:{subject:subject,body:{contentType:"HTML",content:html},toRecipients:recips,attachments:atts},saveToSentItems:true})
@@ -3967,6 +4005,7 @@ export function ModalClientEmail(p){
                 settings.signature_html?ce("div",{dangerouslySetInnerHTML:{__html:settings.signature_html}}):null,
                 settings.signature_image_url?ce("img",{src:settings.signature_image_url,alt:"",style:{maxWidth:250,height:"auto",display:"block",marginTop:8}}):null)
             :ce("div",{style:{fontSize:11,color:"#b4123a",marginTop:6}},"Nie znaleziono podpisu \u2014 ustaw go w Mail \u2192 Ustawienia.")),
+      p.to==null?ce(InquiryMailPanel,{client:client,quote:quote,onQuote:setQuote,onSave:p.onInquirySave,loadInbox:replyMsg?loadInboxInquiry:null}):null,
       ce("div",{style:{marginBottom:14}},ce("div",{style:lbl},"Za\u0142\u0105czniki"),
         ce("div",{style:{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}},
           ce("div",{style:{display:"inline-flex",alignItems:"center",gap:8,padding:"6px 12px",borderRadius:20,background:"var(--bg3)",border:"1px solid var(--bd2)",fontSize:12}},
