@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {
   parseCSV, guessMapping, parseNumber, buildCatalogRows, planUpsert, normalizeInsert,
-  templateCSV, CATALOG_FIELDS, buildServiceRows, SERVICE_FIELDS
+  templateCSV, CATALOG_FIELDS, buildServiceRows, SERVICE_FIELDS,
+  isRugSheet, parseRugRows, buildRugRows
 } from '../src/lib/catalogImport.js';
 
 // CSV: srednik, BOM, cudzyslow z separatorem i "" w srodku, CRLF
@@ -67,3 +68,41 @@ var ts = parseCSV(templateCSV('uslugi'));
 var sr = buildServiceRows(ts.slice(1), guessMapping(ts[0], SERVICE_FIELDS));
 assert.equal(sr[0].payload.service, 'Szycie proste'); assert.equal(sr[0].payload.client, '15 zł/mb');
 console.log('catalogImport: OK');
+
+// ── cennik dywanow: kolekcja → dywan → wiersze z wymiarami ─────────────────
+var rugHead = ['Zdjęcie', 'Nazwa', 'Skład', 'Wymiar (cm)', 'Cena B2B', 'Cena B2C'];
+assert.ok(isRugSheet(rugHead));
+assert.ok(!isRugSheet(['Nazwa', 'Cena', 'Zakup']));
+var rugRows = [
+  rugHead,
+  ['Handmade Collection', '', '', '', '', ''],
+  ['', 'PALISANDER', '90% wełna,\n 10% bawełna', '160x230', 359, 3699],
+  ['', '', '', '200x300', 579, 5599],
+  ['', 'AMBER ROUND', '70% wiskoza', 'Ø200', 309, 2999],
+  ['OUTDOOR COLLECTION', '', '', '', '', ''],
+  ['', 'DUNA', '100% polipropylen', '200 X 290', 115, 1139],
+  ['', 'DUNA', '100% polipropylen', '200x290', 115, 1139]
+];
+var rugParsed = parseRugRows(rugRows);
+assert.equal(rugParsed.length, 5);
+assert.deepEqual([rugParsed[0].collection, rugParsed[0].name, rugParsed[0].size, rugParsed[0].b2b, rugParsed[0].b2c],
+  ['Handmade Collection', 'PALISANDER', '160x230', 359, 3699]);
+assert.equal(rugParsed[0].composition, '90% wełna, 10% bawełna');
+assert.equal(rugParsed[1].name, 'PALISANDER');            // drugi wymiar dziedziczy nazwe i sklad
+assert.equal(rugParsed[1].composition, '90% wełna, 10% bawełna');
+assert.equal(rugParsed[2].size, 'Ø200');
+assert.equal(rugParsed[3].collection, 'OUTDOOR COLLECTION');
+assert.equal(rugParsed[3].size, '200x290');               // "200 X 290" → "200x290"
+var rugBuilt = buildRugRows(rugParsed, { eurRate: 4.3 });
+assert.equal(rugBuilt[0].name, 'PALISANDER 160x230');
+assert.equal(rugBuilt[0].payload.group_id, 'dywany');
+assert.equal(rugBuilt[0].payload.price, 3699);
+assert.equal(rugBuilt[0].payload.purchase_price, 1543.7);  // 359 EUR * 4,30
+assert.equal(rugBuilt[0].payload.meta, 'Handmade Collection');
+assert.equal(rugBuilt[0].payload.unit, 'zł/szt.');
+assert.ok(rugBuilt[4].errors[0].startsWith('Duplikat'));
+assert.equal(buildRugRows(rugParsed, {})[0].payload.purchase_price, undefined); // bez kursu — brak zakupu
+var rugPlan = planUpsert(rugBuilt, [{ id: 7, group_id: 'dywany', base_key: null, name: 'palisander 160x230' }], 'dywany');
+assert.equal(rugPlan[0].action, 'update'); assert.equal(rugPlan[0].rowId, 7);
+assert.equal(rugPlan[1].action, 'insert');
+console.log('rug import OK');

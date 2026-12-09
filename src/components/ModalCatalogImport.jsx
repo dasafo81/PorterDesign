@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { sbApi } from '../lib/supabase.js';
 import {
   CATALOG_FIELDS, CATALOG_GROUPS, SERVICE_FIELDS, readTableFile, guessMapping,
-  buildCatalogRows, buildServiceRows, planUpsert, normalizeInsert, templateCSV
+  buildCatalogRows, buildServiceRows, planUpsert, normalizeInsert, templateCSV,
+  readWorkbookSheets, isRugSheet, parseRugRows, buildRugRows, parseNumber
 } from '../lib/catalogImport.js';
 import { S, btnCompat } from './ui.jsx';
 const ce = React.createElement;
@@ -35,12 +36,32 @@ export function ModalCatalogImport(p) {
   var s7 = useState(false);   var busy = s7[0];   var setBusy = s7[1];
   var s8 = useState(null);    var result = s8[0]; var setResult = s8[1];
   var s9 = useState(true);    var updateExisting = s9[0]; var setUpdateExisting = s9[1];
+  var s10 = useState(null);   var rugs = s10[0];  var setRugs = s10[1];       // sparsowany cennik dywanow (uklad kolekcja → dywan → wymiary)
+  var s11 = useState("");     var eurRate = s11[0]; var setEurRate = s11[1];  // kurs EUR→PLN dla ceny B2B (zakup)
 
   function onFile(e) {
     var f = e.target.files && e.target.files[0];
     if (!f) return;
-    setErr(""); setBusy(true);
-    readTableFile(f).then(function(rows) {
+    setErr(""); setBusy(true); setRugs(null);
+    // Cennik dywanow (XLSX: Nazwa | Skład | Wymiar | Cena B2B | Cena B2C) ma inny układ niż płaska tabela —
+    // rozpoznajemy go po nagłówkach i pomijamy krok mapowania kolumn.
+    var tryRugs = !isServices && /\.xlsx$/i.test(f.name)
+      ? readWorkbookSheets(f).then(function(sheets) {
+          var sh = sheets[0];
+          if (!sh || !sh.rows.length || !isRugSheet(sh.rows[0].map(String))) return false;
+          var parsed = parseRugRows(sh.rows);
+          if (!parsed.length) return false;
+          setRugs({ parsed: parsed, fileName: f.name, sheet: sh.sheet, extraSheets: sheets.length - 1 });
+          setGroup("dywany");
+          setBusy(false); setStep("preview");
+          return true;
+        }).catch(function() { return false; })
+      : Promise.resolve(false);
+    tryRugs.then(function(isRug) {
+      if (isRug) return null;
+      return readTableFile(f);
+    }).then(function(rows) {
+      if (rows === null) return;
       setBusy(false);
       if (rows.length < 2) { setErr("Plik nie zawiera danych (potrzebny nagłówek i co najmniej jeden wiersz)."); return; }
       var headers = rows[0].map(function(h) { return String(h == null ? "" : h).trim(); });
@@ -55,7 +76,11 @@ export function ModalCatalogImport(p) {
 
   var grpInfo = CATALOG_GROUPS.find(function(g) { return g.id === group; }) || CATALOG_GROUPS[0];
   var plan = null;
-  if (table && step !== "file") {
+  var eurNum = parseNumber(eurRate);
+  if (rugs && step !== "file") {
+    plan = planUpsert(buildRugRows(rugs.parsed, { eurRate: eurNum }), p.existing, "dywany")
+      .map(function(b) { return (b.action === "update" && !updateExisting) ? Object.assign({}, b, { action: "skip", errors: b.errors.concat(["Już istnieje (aktualizacja wyłączona)"]) }) : b; });
+  } else if (table && step !== "file") {
     plan = isServices
       ? buildServiceRows(table.rows, mapping).map(function(b) { return Object.assign({}, b, { action: b.errors.length ? "skip" : "insert" }); })
       : planUpsert(buildCatalogRows(table.rows, mapping, { groupId: group, defaultUnit: grpInfo.defaultUnit }), p.existing, group)
@@ -93,7 +118,7 @@ export function ModalCatalogImport(p) {
 
   var th = { padding: "6px 8px", fontSize: 11, fontWeight: 700, color: "var(--t3)", textAlign: "left", background: "var(--bg2)", borderBottom: "0.5px solid var(--bd2)", position: "sticky", top: 0 };
   var td = { padding: "6px 8px", fontSize: 12, color: "var(--t1)", borderBottom: "0.5px solid var(--bd3)", verticalAlign: "top" };
-  var previewCols = isServices ? ["service", "net", "client"] : ["name", "price", "purchase_price", "unit", "meta", "height_cm"];
+  var previewCols = isServices ? ["service", "net", "client"] : rugs ? ["name", "price", "purchase_price", "meta", "composition"] : ["name", "price", "purchase_price", "unit", "meta", "height_cm"];
 
   return ce("div", { style: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 999, padding: 16 },
       onClick: function(e) { if (e.target === e.currentTarget && !busy) p.onClose(); } },
@@ -101,7 +126,7 @@ export function ModalCatalogImport(p) {
       ce("div", { style: { fontSize: 16, fontWeight: 700, color: "var(--t1)", marginBottom: 4 } },
         isServices ? "📥 Import cennika usług" : "📥 Import katalogu / cennika"),
       ce("div", { style: { fontSize: 12, color: "var(--t3)", marginBottom: 16 } },
-        step === "file" ? "1/3 — wybierz plik" : step === "map" ? "2/3 — dopasuj kolumny" : step === "preview" ? "3/3 — sprawdź i zaimportuj" : "Gotowe"),
+        step === "file" ? "1/3 — wybierz plik" : step === "map" ? "2/3 — dopasuj kolumny" : step === "preview" ? (rugs ? "2/2 — sprawdź i zaimportuj" : "3/3 — sprawdź i zaimportuj") : "Gotowe"),
 
       err && ce("div", { style: { background: "rgba(220,38,38,0.08)", border: "1px solid rgba(220,38,38,0.3)", color: "#b91c1c", borderRadius: 9, padding: "8px 12px", fontSize: 12.5, marginBottom: 12 } }, err),
 
@@ -117,6 +142,7 @@ export function ModalCatalogImport(p) {
         ce("div", { style: { fontSize: 12, color: "var(--t3)", lineHeight: 1.6 } },
           "Kolumny są rozpoznawane automatycznie po nazwach (np. „Cena”, „Zakup”, „Szerokość”, „Skład”) i można je poprawić w następnym kroku. ",
           "Liczby mogą mieć przecinek lub kropkę. ",
+          !isServices && "Cennik dywanów (kolumny Nazwa / Skład / Wymiar / Cena B2B / Cena B2C, z nagłówkami kolekcji) jest rozpoznawany sam. ",
           ce("button", { onClick: function() { downloadTemplate(isServices ? "uslugi" : "katalog"); }, style: { background: "none", border: "none", color: "var(--violet)", cursor: "pointer", fontWeight: 700, padding: 0, fontSize: 12 } }, "Pobierz szablon (CSV)"))
       ),
 
@@ -142,6 +168,15 @@ export function ModalCatalogImport(p) {
       ),
 
       step === "preview" && plan && ce("div", null,
+        rugs && ce("div", { style: { background: "var(--bg2)", border: "0.5px solid var(--bd3)", borderRadius: 14, padding: 12, marginBottom: 12, fontSize: 12.5, color: "var(--t2)", lineHeight: 1.6 } },
+          ce("div", null, "Rozpoznano cennik dywanów: ", ce("strong", { style: { color: "var(--t1)" } }, rugs.fileName),
+            " · arkusz „" + rugs.sheet + "” · " + rugs.parsed.length + " wymiarów. Każdy wymiar to osobna pozycja w grupie Dywany (nazwa + wymiar), kolekcja trafia do pola Producent, cena B2C (PLN) do ceny sprzedaży.",
+            rugs.extraSheets > 0 ? " Pozostałe arkusze (np. wycofane) pominięto." : ""),
+          ce("div", { style: { display: "flex", gap: 10, alignItems: "center", marginTop: 8, flexWrap: "wrap" } },
+            ce("div", { style: Object.assign({}, lbl, { margin: 0 }) }, "Kurs EUR → PLN dla ceny B2B (zakup)"),
+            ce("input", { value: eurRate, onChange: function(e) { setEurRate(e.target.value); }, placeholder: "np. 4,30", inputMode: "decimal", style: Object.assign({}, inp, { width: 110 }) }),
+            ce("span", { style: { fontSize: 11.5, color: "var(--t3)" } }, "Ceny B2B w pliku są w EUR. Puste = cena zakupu nie jest importowana.")),
+          eurRate.trim() && !(eurNum > 0) && ce("div", { style: { color: "#b91c1c", marginTop: 6 } }, "Kurs nie jest liczbą — cena zakupu zostanie pominięta.")),
         ce("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, marginBottom: 10 } },
           ce("span", { style: { color: "#059669", fontWeight: 700 } }, "➕ nowe: " + counts.insert),
           !isServices && ce("span", { style: { color: "#b45309", fontWeight: 700 } }, "✏️ aktualizacje: " + counts.update),
@@ -165,7 +200,7 @@ export function ModalCatalogImport(p) {
             })))),
           plan.length > 200 && ce("div", { style: { fontSize: 11, color: "var(--t3)", padding: 8 } }, "Podgląd: pierwsze 200 z " + plan.length + " wierszy."),
         ce("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
-          ce("button", { disabled: busy, onClick: function() { setStep("map"); }, style: btn({ background: "var(--bg2)", color: "var(--t2)" }) }, "Wstecz"),
+          ce("button", { disabled: busy, onClick: function() { if (rugs) { setRugs(null); setTable(null); setStep("file"); } else setStep("map"); }, style: btn({ background: "var(--bg2)", color: "var(--t2)" }) }, "Wstecz"),
           ce("button", { disabled: busy || counts.insert + counts.update === 0, onClick: run,
             style: btn({ background: "var(--violet)", color: "#fff", opacity: busy || counts.insert + counts.update === 0 ? 0.5 : 1 }) },
             busy ? "Zapisywanie…" : "Zaimportuj " + (counts.insert + counts.update) + " pozycji"))

@@ -91,6 +91,20 @@ export function readTableFile(file) {
   return file.text().then(parseCSV);
 }
 
+// XLSX z wieloma arkuszami -> [{sheet, rows}] (puste wiersze pominiete). Tylko .xlsx.
+export function readWorkbookSheets(file) {
+  return import("read-excel-file/browser").then(function(m) {
+    var read = m.default || m.readSheet || m;
+    return read(file);
+  }).then(function(res) {
+    if (!Array.isArray(res) || !res.length || !res[0] || !res[0].data) return [];
+    return res.map(function(sh) {
+      return { sheet: sh.sheet || sh.name || "", rows: sh.data.map(function(r) { return r.map(function(c) { return c == null ? "" : c; }); })
+        .filter(function(r) { return r.some(function(c) { return String(c).trim() !== ""; }); }) };
+    });
+  });
+}
+
 // ── Mapowanie kolumn ────────────────────────────────────────────────────
 // Zwraca tablice indeksow kolumn dla kazdego pola (albo -1). Kazda kolumna max raz.
 export function guessMapping(headers, fields) {
@@ -177,6 +191,59 @@ export function buildServiceRows(rows, mapping) {
     var service = cell("service");
     if (!service) errors.push("Brak nazwy usługi");
     return { line: i + 2, name: service, payload: { service: service, net: cell("net"), client: cell("client") }, errors: errors, warnings: [] };
+  });
+}
+
+// ── Cennik dywanow (uklad "kolekcja → dywan → wiersze z wymiarami") ──────────
+// Arkusz: Zdjecie | Nazwa | Sklad | Wymiar (cm) | Cena B2B (EUR) | Cena B2C (PLN).
+// Wiersz z samym tekstem w kolumnie A = naglowek kolekcji; nazwa i sklad stoja tylko przy pierwszym
+// wymiarze dywanu, kolejne wymiary maja puste B/C. Kazdy wymiar to osobna pozycja katalogu.
+export function isRugSheet(headers) {
+  var n = (headers || []).map(normHeader);
+  return n.some(function(h) { return h.indexOf("wymiar") === 0; }) && n.some(function(h) { return h.indexOf("cena b2c") === 0 || h.indexOf("cena b2b") === 0; });
+}
+
+function squash(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+
+// rows: wiersze z naglowkiem w rows[0]. Zwraca [{line, collection, name, composition, size, b2b, b2c}]
+export function parseRugRows(rows) {
+  var head = (rows[0] || []).map(normHeader);
+  function col(prefix) { for (var i = 0; i < head.length; i++) if (head[i].indexOf(prefix) === 0) return i; return -1; }
+  var cName = col("nazwa"), cComp = col("sklad"), cSize = col("wymiar"), cB2B = col("cena b2b"), cB2C = col("cena b2c");
+  var cFirst = 0; // kolumna "Zdjecie" — tu stoi tytul kolekcji
+  var out = [], collection = "", cur = null;
+  for (var i = 1; i < rows.length; i++) {
+    var r = rows[i], line = i + 1;
+    var name = cName >= 0 ? squash(r[cName]) : "";
+    var size = cSize >= 0 ? squash(r[cSize]) : "";
+    var first = squash(r[cFirst]);
+    if (!name && !size) { if (first && cFirst !== cName) collection = first; continue; }
+    if (name) cur = { name: name, composition: cComp >= 0 ? squash(r[cComp]) : "" };
+    if (!cur || !size) continue;
+    out.push({
+      line: line, collection: collection, name: cur.name, composition: cur.composition,
+      size: size.replace(/\s+/g, "").replace(/[×X]/g, "x"),
+      b2b: cB2B >= 0 ? parseNumber(r[cB2B]) : null,
+      b2c: cB2C >= 0 ? parseNumber(r[cB2C]) : null
+    });
+  }
+  return out;
+}
+
+// opts.eurRate — kurs EUR→PLN do przeliczenia ceny B2B na cene zakupu (puste = nie importuj zakupu)
+export function buildRugRows(parsed, opts) {
+  opts = opts || {};
+  var seen = {};
+  return parsed.map(function(d) {
+    var name = d.name + " " + d.size;
+    var errors = [], warnings = [];
+    var p = { group_id: "dywany", name: name, base_key: null, unit: "zł/szt.", meta: d.collection || null,
+      composition: d.composition || null };
+    if (d.b2c != null) p.price = d.b2c; else warnings.push("Brak ceny B2C");
+    if (d.b2b != null && opts.eurRate > 0) p.purchase_price = Math.round(d.b2b * opts.eurRate * 100) / 100;
+    var k = name.toLowerCase();
+    if (seen[k]) errors.push("Duplikat nazwy w pliku (wiersz " + seen[k] + ")"); else seen[k] = d.line;
+    return { line: d.line, name: name, payload: p, errors: errors, warnings: warnings };
   });
 }
 
