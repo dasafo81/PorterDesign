@@ -3780,6 +3780,14 @@ export function ModalClientEmail(p){
     setTimeout(function(){URL.revokeObjectURL(url);},60000);
   }
 
+  // Podgląd dodatkowego załącznika (PDF z szablonu / dodany ręcznie) w nowej karcie
+  function previewExtraAtt(a){
+    if(!a||!a.file)return;
+    var url=URL.createObjectURL(a.file);
+    window.open(url,"_blank");
+    setTimeout(function(){URL.revokeObjectURL(url);},60000);
+  }
+
   function imgToB64(url){
     return fetch(url).then(function(r){
       if(!r.ok)throw new Error("podpis");
@@ -4020,6 +4028,7 @@ export function ModalClientEmail(p){
             return ce("div",{key:a.id,style:{display:"inline-flex",alignItems:"center",gap:6,padding:"6px 10px",borderRadius:20,background:"var(--bg3)",border:"1px solid var(--bd2)",fontSize:12}},
               ce("span",null,"\uD83D\uDCCE"),
               ce("span",{style:{color:"var(--t1)"}},a.name),
+              ce("button",{onClick:function(){previewExtraAtt(a);},style:{border:"none",background:"none",color:"var(--gr)",fontWeight:600,cursor:"pointer",fontSize:12,padding:0}},"podgl\u0105d"),
               ce("button",{onClick:function(){removeExtraAtt(a.id);},style:{border:"none",background:"none",color:"var(--t3)",cursor:"pointer",fontSize:14,padding:0,lineHeight:1}},"\u00d7")
             );
           }),
