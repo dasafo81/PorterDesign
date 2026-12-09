@@ -12,16 +12,11 @@ const ce = React.createElement;
 // tu pokazywane zgrupowane: identyczne odcinki = jedna pozycja z „Ilość szt.”.
 
 var CATS = [
-  { id: "tkaniny",    label: "Tkaniny",               dbCats: ["tkanina"],           newCat: "tkanina",   src: "wh",
-    products: ["Tkanina zasłonowa", "Firana", "Podszewka", "Tkanina obiciowa"] },
-  { id: "szyny",      label: "Szyny",                 dbCats: [],                    newCat: null,        src: "rail",
-    products: [] },
-  { id: "karnisze",   label: "Karnisze",              dbCats: ["karnisz", "szyna"],  newCat: "karnisz",   src: "wh",
-    products: ["Karnisz dekoracyjny", "Karnisz Prestige", "Karnisz Shuttle", "Szyna"] },
-  { id: "mechanizmy", label: "Mechanizmy i akcesoria", dbCats: ["mechanizm"],        newCat: "mechanizm", src: "wh",
-    products: ["Silnik", "Pilot", "Taśma zasłonowa", "Zaślepki", "Łańcuszek"] },
-  { id: "gotowe",     label: "Gotowe produkty",       dbCats: ["gotowy", "probnik"], newCat: "gotowy",    src: "wh",
-    products: ["Roleta", "Zasłona gotowa", "Firana gotowa", "Poduszka", "Próbnik/Katalog"] }
+  { id: "tkaniny",    label: "Tkaniny",               dbCats: ["tkanina"],           newCat: "tkanina",   src: "wh" },
+  { id: "szyny",      label: "Szyny",                 dbCats: [],                    newCat: null,        src: "rail" },
+  { id: "karnisze",   label: "Karnisze",              dbCats: ["karnisz", "szyna"],  newCat: "karnisz",   src: "wh" },
+  { id: "mechanizmy", label: "Mechanizmy i akcesoria", dbCats: ["mechanizm"],        newCat: "mechanizm", src: "wh" },
+  { id: "gotowe",     label: "Gotowe produkty",       dbCats: ["gotowy", "probnik"], newCat: "gotowy",    src: "wh" }
 ];
 var RAIL_TYPES = ["KS", "DS", "Slim", "Prestige Round", "Prestige Square"];
 var RAIL_COLORS = ["biała", "czarna", "off white"];
@@ -29,11 +24,11 @@ var UNITS = { szt: "Sztuki", dl: "Długość", sz: "Szerokość" };
 
 // Kolumny tabeli per kategoria (kolejność wg zamówienia użytkownika)
 var COLS = {
-  tkaniny:    [["product", "Produkt"], ["name", "Nazwa tkaniny"], ["color", "Kolor"], ["producer", "Producent"], ["w", "Szerokość"], ["h", "Wysokość"], ["notes", "Uwagi"]],
-  szyny:      [["product", "Produkt"], ["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["len", "Długość"], ["qty", "Ilość szt."], ["notes", "Uwagi"]],
-  karnisze:   [["product", "Produkt"], ["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["len", "Długość"], ["qty", "Ilość szt."], ["notes", "Uwagi"]],
-  mechanizmy: [["product", "Produkt"], ["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["unit", "Jednostka"], ["notes", "Uwagi"]],
-  gotowe:     [["product", "Produkt"], ["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["unit", "Jednostka"], ["notes", "Uwagi"]]
+  tkaniny:    [["name", "Nazwa tkaniny"], ["color", "Kolor"], ["producer", "Producent"], ["w", "Szerokość"], ["h", "Wysokość"], ["notes", "Uwagi"]],
+  szyny:      [["product", "Typ"], ["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["len", "Długość"], ["qty", "Ilość szt."], ["notes", "Uwagi"]],
+  karnisze:   [["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["len", "Długość"], ["qty", "Ilość szt."], ["notes", "Uwagi"]],
+  mechanizmy: [["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["unit", "Jednostka"], ["notes", "Uwagi"]],
+  gotowe:     [["name", "Nazwa"], ["color", "Kolor"], ["producer", "Producent"], ["unit", "Jednostka"], ["notes", "Uwagi"]]
 };
 
 function pnum(v) { var n = parseFloat(String(v == null ? "" : v).replace(",", ".")); return isFinite(n) ? n : 0; }
@@ -62,7 +57,6 @@ function whToItem(r) {
   var kind = r.unit_kind || (r.unit === "cm" ? "dl" : "szt");
   var isFab = cid === "tkaniny";
   return { key: r.id, src: "wh", cat: cid, ids: [r.id], raw: r,
-    product: r.product || (r.category === "probnik" ? "Próbnik/Katalog" : r.category === "szyna" ? "Szyna" : ""),
     name: r.name || "", color: r.color || "", producer: r.supplier || "", notes: r.notes || "",
     w: r.width_cm, h: r.height_cm != null ? r.height_cm : (isFab && r.unit === "mb" && r.quantity ? r.quantity * 100 : null),
     len: r.length_cm, qty: isFab ? null : +r.quantity || 0, kind: kind };
@@ -81,14 +75,14 @@ function cmpItems(a, b) {
   if (a.cat === "szyny") {
     return (a.color || "").localeCompare(b.color || "", "pl") || (b.len || 0) - (a.len || 0) || (a.name || "").localeCompare(b.name || "", "pl");
   }
-  return (a.product || "").localeCompare(b.product || "", "pl") || (a.name || "").localeCompare(b.name || "", "pl") || (a.color || "").localeCompare(b.color || "", "pl");
+  return (a.name || "").localeCompare(b.name || "", "pl") || (a.color || "").localeCompare(b.color || "", "pl");
 }
 // Świeżo dodany wiersz, którego nikt nie wypełnił, znika przy zamknięciu panelu
 function draftEmpty(v, item) {
   var base = !v.name.trim() && !v.color.trim() && !v.producer.trim() && !v.notes.trim() && !v.w.trim() && !v.h.trim();
   if (!base) return false;
   if (item.src === "rail") return !(pnum(v.len) > 0);
-  return !v.product.trim() && !(pnum(v.len) > 0) && (item.cat === "tkaniny" || !(pnum(v.qty) > 1));
+  return !(pnum(v.len) > 0) && (item.cat === "tkaniny" || !(pnum(v.qty) > 1));
 }
 
 // ── Pole formularza ──────────────────────────────────────────────────────────
@@ -119,7 +113,7 @@ function ScrapPreview(p) {
 function ItemEditor(p) {
   var it = p.item, cat = CATS.find(function(c) { return c.id === it.cat; });
   var init = {
-    product: it.src === "rail" ? (it.railType || "KS") : it.product, name: it.name, color: it.color, producer: it.producer, notes: it.notes,
+    product: it.src === "rail" ? (it.railType || "KS") : "", name: it.name, color: it.color, producer: it.producer, notes: it.notes,
     w: it.w != null ? fmtNum(it.w) : "", h: it.h != null ? fmtNum(it.h) : "",
     len: it.len != null && it.len !== 0 ? fmtNum(it.len) : "", qty: it.qty != null ? String(it.qty) : "", kind: it.kind || "szt"
   };
@@ -145,7 +139,7 @@ function ItemEditor(p) {
         .catch(function(e) { setStatus(dbError(e)); });
       return;
     }
-    var payload = { product: v.product.trim(), name: v.name.trim(), color: v.color.trim(), supplier: v.producer.trim(), notes: v.notes.trim() };
+    var payload = { name: v.name.trim(), color: v.color.trim(), supplier: v.producer.trim(), notes: v.notes.trim() };
     if (item.cat === "tkaniny") {
       var w = numOrNull(v.w), h = numOrNull(v.h);
       payload.width_cm = w; payload.height_cm = h;
@@ -199,13 +193,9 @@ function ItemEditor(p) {
 
   return ce(SidePanel, { title: d.name || "Nowa pozycja", subtitle: cat.label, onClose: p.onClose },
     ce(SectionTitle, null, "Pozycja"),
-    ce(Field, { label: "Produkt" },
-      it.src === "rail"
-        ? ce("select", { value: d.product, onChange: function(e) { set({ product: e.target.value }); }, style: inpSm },
-            (RAIL_TYPES.indexOf(d.product) >= 0 ? RAIL_TYPES : RAIL_TYPES.concat([d.product])).map(function(t) { return ce("option", { key: t, value: t }, railProduct(t)); }))
-        : ce("div", null,
-            inp("product", { list: "wh-prod-" + it.cat, placeholder: cat.products[0] ? "np. " + cat.products[0] : "" }),
-            ce("datalist", { id: "wh-prod-" + it.cat }, cat.products.map(function(x) { return ce("option", { key: x, value: x }); })))),
+    it.src === "rail" && ce(Field, { label: "Typ szyny" },
+      ce("select", { value: d.product, onChange: function(e) { set({ product: e.target.value }); }, style: inpSm },
+        (RAIL_TYPES.indexOf(d.product) >= 0 ? RAIL_TYPES : RAIL_TYPES.concat([d.product])).map(function(t) { return ce("option", { key: t, value: t }, railProduct(t)); }))),
     ce(Field, { label: it.cat === "tkaniny" ? "Nazwa tkaniny" : "Nazwa" },
       ce("input", { value: d.name, onChange: onName, list: it.cat === "tkaniny" ? "wh-fabrics" : undefined, style: inpSm, autoFocus: !it.name }),
       it.cat === "tkaniny" && ce("datalist", { id: "wh-fabrics" }, (p.fabrics || []).map(function(f) { return ce("option", { key: f.name, value: f.name }); }))),
@@ -314,7 +304,7 @@ export function ScreenWarehouse() {
   var shown = catItems.filter(function(x) {
     if (fProd.length && fProd.indexOf(producerOf(x)) < 0) return false;
     if (!q) return true;
-    return [x.product, x.name, x.color, producerOf(x), x.notes].join(" ").toLowerCase().indexOf(q) >= 0;
+    return [x.src === "rail" ? x.product : "", x.name, x.color, producerOf(x), x.notes].join(" ").toLowerCase().indexOf(q) >= 0;
   });
 
   // Zaznaczony element: dla szyn to grupa zawierająca zapamiętane id
@@ -332,7 +322,7 @@ export function ScreenWarehouse() {
   function addNew() {
     var op = catDef.src === "rail"
       ? sbApi.addRailScrap({ length_cm: 0, rail_type: "KS", color: "", notes: "" })
-      : sbApi.addWarehouseItem({ category: catDef.newCat, name: "", product: "", quantity: catDef.id === "tkaniny" ? 0 : 1,
+      : sbApi.addWarehouseItem({ category: catDef.newCat, name: "", quantity: catDef.id === "tkaniny" ? 0 : 1,
           unit: catDef.id === "tkaniny" ? "m²" : "szt", unit_kind: "szt" });
     op.then(function(res) {
       var row = Array.isArray(res) ? res[0] : res;
