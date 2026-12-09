@@ -890,6 +890,12 @@ function MailList(p){
           var onFlags=allFlags.filter(function(fl){return threadHasFlag(t,fl);});
           var menuOpen=menuKey===t.key;
           var row=ce("div",{key:t.key,onClick:function(){p.onSelect(t);},
+            draggable:!!p.onDragThread,
+            onDragStart:p.onDragThread?function(ev){
+              try{ev.dataTransfer.setData("text/plain",m.subject||"");ev.dataTransfer.effectAllowed="move";}catch(e){}
+              p.onDragThread(t);
+            }:undefined,
+            onDragEnd:p.onDragThread?function(){p.onDragThread(null);}:undefined,
             style:{padding:"10px 12px",borderRadius:10,cursor:"pointer",
               background:selectedInThread?"var(--wb)":(unread?"var(--bd3)":"transparent"),
               border:"1px solid "+(selectedInThread?"var(--wbd)":(unread?"var(--bd2)":"transparent")),
@@ -3236,6 +3242,50 @@ export function ScreenMail(p){
     setSelThread(null);
     if(accessToken&&mail.id&&mail.id.indexOf("m_")!==0) moveMailToFolder(mail.id,accessToken,folderId);
   }
+  // Przeciąganie wątku na folder w panelu bocznym (drag & drop).
+  // Wątek trzymamy w refie, bo podczas dragover przeglądarka nie udostępnia dataTransfer.
+  var dragThreadRef=React.useRef(null);
+  var sdt=us(null),dropTarget=sdt[0],setDropTarget=sdt[1];
+  var sdg=us(false),dragging=sdg[0],setDragging=sdg[1];
+  function onDragThread(t){
+    dragThreadRef.current=t||null;
+    setDragging(!!t);
+    if(!t)setDropTarget(null);
+  }
+  function canDropOn(fid){
+    var t=dragThreadRef.current;
+    if(!t||!t.mails||!t.mails.length)return false;
+    var okTarget=fid==="inbox"||fid==="trash"||fid==="spam"||userFolders.some(function(f){return f.id===fid;});
+    if(!okTarget)return false;
+    return t.mails.some(function(m){return m.folder!==fid;});
+  }
+  function dropThreadOn(fid){
+    var t=dragThreadRef.current;
+    onDragThread(null);
+    if(!t||!t.mails)return;
+    var list=t.mails.filter(function(m){return m.folder!==fid;});
+    if(!list.length)return;
+    var ids={};
+    list.forEach(function(m){ids[m.id]=true;});
+    setAllMails(function(prev){return prev.map(function(m){return ids[m.id]?Object.assign({},m,{folder:fid}):m;});});
+    setSelThread(function(cur){return cur&&cur.mails&&cur.mails.some(function(m){return ids[m.id];})?null:cur;});
+    if(accessToken)list.forEach(function(m){if(m.id&&m.id.indexOf("m_")!==0)moveMailToFolder(m.id,accessToken,fid);});
+  }
+  // Atrybuty zdarzeń dla przycisku folderu w panelu bocznym
+  function folderDropProps(fid){
+    if(isMobile)return {};
+    return {
+      onDragOver:function(e){if(!canDropOn(fid))return;e.preventDefault();e.dataTransfer.dropEffect="move";if(dropTarget!==fid)setDropTarget(fid);},
+      onDragLeave:function(e){if(!e.currentTarget.contains(e.relatedTarget)&&dropTarget===fid)setDropTarget(null);},
+      onDrop:function(e){if(!canDropOn(fid))return;e.preventDefault();dropThreadOn(fid);}
+    };
+  }
+  function folderDropStyle(fid){
+    if(!dragging||isMobile||!canDropOn(fid))return {};
+    return dropTarget===fid
+      ?{background:"var(--violet-l)",outline:"2px dashed var(--violet)",outlineOffset:-2,color:"var(--violet-dark)"}
+      :{outline:"1px dashed var(--bd2)",outlineOffset:-1};
+  }
   // Kosz / trwałe usunięcie jednej lub wielu wiadomości (cały wątek naraz).
   function trashMails(list){
     list=(list||[]).filter(Boolean);
@@ -3742,6 +3792,7 @@ export function ScreenMail(p){
             onSearch:runSearch,searchResults:searchResults,searchLoading:searchLoading,
             onLoadMoreSearch:loadMoreSearch,searchHasMore:!!searchNextLink,
             flags:mailFlags,onToggleFlag:toggleFlag,isReplied:isReplied,
+            onDragThread:isMobile?null:onDragThread,
             suggestContacts:function(q,cb){suggestRecipients(q,cb,true);}})
       ),
       ce("div",{style:isMobile?{width:"100%",display:mobileShowingThread?"flex":"none",flexDirection:"column",minWidth:0,overflow:"hidden"}:{flex:1,minWidth:0,overflow:"hidden"}},
@@ -3865,12 +3916,12 @@ export function ScreenMail(p){
           var badge=f.id==="drafts"&&drafts.length>0?drafts.length:null;
           var unreadCnt=0;
           if(f.id==="inbox"){var _convs={};allMails.forEach(function(m){if(m.folder!=="inbox"||m.isRead!==false)return;var k=m.conversationId||("solo_"+m.id);_convs[k]=true;});unreadCnt=Object.keys(_convs).length;}
-          return ce("button",{key:f.id,onClick:function(){mailNavigate(f.id);},
-            style:{width:"100%",textAlign:"left",padding:"8px 10px",borderRadius:9,border:"none",
+          return ce("button",Object.assign({key:f.id,onClick:function(){mailNavigate(f.id);},
+            style:Object.assign({width:"100%",textAlign:"left",padding:"8px 10px",borderRadius:9,border:"none",
               background:active?"var(--wb)":"transparent",color:active?"var(--wt)":"var(--t2)",
               fontSize:13,fontWeight:(active||unreadCnt>0)?700:500,cursor:"pointer",
               display:"flex",alignItems:"center",gap:8,marginBottom:1,
-              borderLeft:"3px solid "+(active?"var(--wbd)":"transparent")}},
+              borderLeft:"3px solid "+(active?"var(--wbd)":"transparent")},folderDropStyle(f.id))},folderDropProps(f.id)),
             ce("span",{style:{fontSize:15,width:20,textAlign:"center",flexShrink:0}},f.icon),
             ce("span",{style:{flex:1}},f.label),
             unreadCnt>0?ce("span",{style:{background:"var(--violet)",color:"var(--bg)",borderRadius:10,fontSize:10,fontWeight:700,padding:"1px 6px",minWidth:16,textAlign:"center"}},unreadCnt):null,
@@ -3882,12 +3933,12 @@ export function ScreenMail(p){
           userFolders.map(function(f){
             var active=activeFolder===f.id;
             var cnt=allMails.filter(function(m){return m.folder===f.id;}).length;
-            return ce("button",{key:f.id,onClick:function(){mailNavigate(f.id);},
-              style:{width:"100%",textAlign:"left",padding:"8px 10px",borderRadius:9,border:"none",
+            return ce("button",Object.assign({key:f.id,onClick:function(){mailNavigate(f.id);},
+              style:Object.assign({width:"100%",textAlign:"left",padding:"8px 10px",borderRadius:9,border:"none",
                 background:active?"var(--wb)":"transparent",color:active?"var(--wt)":"var(--t2)",
                 fontSize:13,fontWeight:active?700:500,cursor:"pointer",
                 display:"flex",alignItems:"center",gap:8,marginBottom:1,
-                borderLeft:"3px solid "+(active?"var(--wbd)":"transparent")}},
+                borderLeft:"3px solid "+(active?"var(--wbd)":"transparent")},folderDropStyle(f.id))},folderDropProps(f.id)),
               ce("span",{style:{fontSize:15,width:20,textAlign:"center",flexShrink:0}},f.icon),
               ce("span",{style:{flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},f.label),
               cnt>0?ce("span",{style:{fontSize:10,color:"var(--t3)"}},cnt):null
