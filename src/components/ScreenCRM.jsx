@@ -12,7 +12,7 @@ import { DealCorrespondence } from './DealCorrespondence.jsx';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { loadSystemTemplate, fillVars, dropEmptyParas, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
 import { ACQ_DIRECT, ACQUISITION_OPTIONS, dealQuoteBreakdown, referralGross } from '../lib/referrals.js';
-import { buildInvoicePDFHtml, InvoiceEditor, calcLineFromGross, splitClientAddr } from './ScreenInvoices.jsx';
+import { buildInvoicePDFHtml, buildInvoicePdfFile, InvoiceEditor, calcLineFromGross, splitClientAddr } from './ScreenInvoices.jsx';
 const ce = React.createElement;
 
 
@@ -907,9 +907,9 @@ export function ModalDeal(p){
       var full=res[0];
       if(!full)throw new Error("Nie udało się pobrać faktury.");
       if(!res[3])throw new Error("Brak pliku OWU na serwerze ("+OWU_URL+").");
-      var html=buildInvoicePDFHtml(full,res[1]||{},null);
       var number=full.number||"";
-      var fname="Faktura-"+(number||"dokument").replace(/[^\w-]+/g,"_")+".html";
+      return buildInvoicePdfFile(full,res[1]||{},null).then(function(invFile){
+      var fname=invFile.name;
       var gross=billFmt(full.total_gross);
       var due=full.due_date?String(full.due_date).split("-").reverse().join("."):"";
       var part=billList.length>1?(idx===0?" (zaliczka)":(idx===billList.length-1?" (pozostała część wartości zamówienia)":" (kolejna część wartości zamówienia)")):"";
@@ -922,7 +922,6 @@ export function ModalDeal(p){
           :(due?"Termin płatności: <b>"+due+"</b>.":""),
         sprzedawca:SELLER.shortName||"",podpis:""};
       var body=dropEmptyParas(fillVars(tpl.body,vars));
-      var invFile=new File([html],fname,{type:"text/html"});
       setMailErr(null);setMailMsg(null);
       setMailSubject(fillVars(tpl.subject,vars));
       setMailBodyText(body);
@@ -933,6 +932,7 @@ export function ModalDeal(p){
       setBillMailIdx(idx);
       setBillMailInvId(inv.id);
       setMailKind(reminder?"ponaglenie":"faktura");
+      });
     }).catch(function(e){
       setBillErr((e&&e.message)||"Nie udało się przygotować wiadomości.");
     }).finally(function(){setBillMailId(null);});
@@ -1346,15 +1346,14 @@ export function ModalDeal(p){
       var full=res[0];
       if(!full)throw new Error("Nie udało się pobrać faktury.");
       if(!res[2])throw new Error("Brak pliku OWU na serwerze ("+OWU_URL+").");
-      var html=buildInvoicePDFHtml(full,res[1]||{},null);
       var number=full.number||"";
-      var fname="Faktura-"+(number||"dokument").replace(/[^\w-]+/g,"_")+".html";
+      return buildInvoicePdfFile(full,res[1]||{},null).then(function(invFile){
+      var fname=invFile.name;
       var gross=(+full.total_gross||0).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+" zł";
       // Treść z szablonu "faktura_zaliczkowa" (Poczta → Szablony)
       var tpl=res[3];
       var vars={numer:number,kwota:gross,podpis:""};
       var body=dropEmptyParas(fillVars(tpl.body,vars));
-      var invFile=new File([html],fname,{type:"text/html"});
       setMailErr(null);setMailMsg(null);
       setMailSubject(fillVars(tpl.subject,vars));
       setMailBodyText(body);
@@ -1364,6 +1363,7 @@ export function ModalDeal(p){
         {id:"adv_owu_"+Date.now(),name:OWU_NAME,size:null,type:"template",url:OWU_URL}
       ]);
       setMailKind("zaliczka");
+      });
     }).catch(function(e){
       setAdvErr((e&&e.message)||"Nie udało się przygotować wiadomości.");
     }).finally(function(){setAdvBusy(false);});

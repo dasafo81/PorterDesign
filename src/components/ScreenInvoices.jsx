@@ -4,6 +4,7 @@ import { S } from './ui.jsx';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { InlineEdit, SELLER, hasBuiltinCatalog } from '../constants/data.js';
 import { syncReferralStatements, buildCommissionStatementHtml, DOC_PROWIZJA } from '../lib/referrals.js';
+import { htmlToPdfBase64 } from '../lib/pdf.js';
 import { loadSystemTemplate, fillVars, dropEmptyParas, bodyToText, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
 const ce = React.createElement;
 
@@ -2700,7 +2701,9 @@ async function buildKsefQrUrl(inv, settings){
   return "https://"+host+"/invoice/"+nip+"/"+ddmmyyyy+"/"+inv.ksef_invoice_hash;
 }
 
-export function buildInvoicePDFHtml(inv,settings,ksefQrUrl,previewMode){
+// inline (opcjonalnie): {qr, logo} — gotowe obrazki wbudowane w HTML (data URI), używane przy
+// generowaniu prawdziwego PDF-a. Bez nich HTML wskazuje zdalne adresy (OK dla podglądu w iframe).
+export function buildInvoicePDFHtml(inv,settings,ksefQrUrl,previewMode,inline){
   if(inv.doc_type===DOC_PROWIZJA)return buildCommissionStatementHtml(inv);
   var s=settings||{};
   var items=inv.invoice_items||[];
@@ -2787,7 +2790,7 @@ export function buildInvoicePDFHtml(inv,settings,ksefQrUrl,previewMode){
   // Gdy brak URLa (draft, zakupowa, EKO, proforma, nie wyslana) — QR znika calkowicie.
   var qrUrl=null;
   if(ksefQrUrl){
-    qrUrl="https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data="+encodeURIComponent(ksefQrUrl);
+    qrUrl=(inline&&inline.qr)||("https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data="+encodeURIComponent(ksefQrUrl));
   }
 
   // Korekta: stan przed/po + różnica. inv.invoice_items = stan PO, correction_original.items = stan PRZED,
@@ -2879,7 +2882,7 @@ export function buildInvoicePDFHtml(inv,settings,ksefQrUrl,previewMode){
     +"</style></head><body>"
     +(inv.status==="draft"?"<div class='watermark'>SZKIC</div>":"")
     +"<div class='top'>"
-    +"<div class=\'logo\'><img src=\'" + (SELLER.logoUrl || (hasBuiltinCatalog() ? "https://rkcidwusjzvfwxszotnb.supabase.co/storage/v1/object/public/assets/porter-design-assets/logo.png?v=2" : "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")) + "\'  alt=\'" + (SELLER.shortName || "") + "\' style=\'height:54px;width:auto;display:block;\'></div>"
+    +"<div class=\'logo\'><img src=\'" + ((inline&&inline.logo) || SELLER.logoUrl || (hasBuiltinCatalog() ? "https://rkcidwusjzvfwxszotnb.supabase.co/storage/v1/object/public/assets/porter-design-assets/logo.png?v=2" : "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")) + "\'  alt=\'" + (SELLER.shortName || "") + "\' style=\'height:54px;width:auto;display:block;\'></div>"
     +"<div style='text-align:center;flex:1;'><h1>"+docLabel+"</h1></div>"
     +"<table class='meta-table'><tr><td>Numer faktury:</td><td>"+(inv.number||"")+"</td></tr>"
     +"<tr><td>Data wystawienia:</td><td>"+fmtD(inv.issue_date)+"</td></tr>"
@@ -2936,12 +2939,66 @@ export function buildInvoicePDFHtml(inv,settings,ksefQrUrl,previewMode){
     +"</body></html>";
 }
 
+// ── PDF FAKTURY (prawdziwy plik, nie HTML) ──────────────────────────────────
+// Kod QR liczymy lokalnie (biblioteka qrcode, osobny chunk) i wbudowujemy jako PNG w data URI —
+// bez zapytań do zewnętrznych serwisów, więc html2canvas nie trafia na blokadę CORS.
+function invoiceQrDataUri(url){
+  if(!url)return Promise.resolve(null);
+  return import('qrcode').then(function(m){
+    var QR=m.default||m;
+    return QR.toDataURL(url,{margin:0,width:260,errorCorrectionLevel:"M"});
+  }).catch(function(e){console.error("[invoice] QR",e);return null;});
+}
+// Logo spoza wbudowanego katalogu (config.logo_url) — próbujemy wbudować jako data URI;
+// gdy hosting nie zezwala na odczyt (CORS), zostaje zwykły adres.
+function remoteImageDataUri(url){
+  return fetch(url).then(function(r){
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return r.blob();
+  }).then(function(b){
+    return new Promise(function(res,rej){
+      var fr=new FileReader();
+      fr.onloadend=function(){res(String(fr.result));};
+      fr.onerror=rej;
+      fr.readAsDataURL(b);
+    });
+  }).catch(function(){return null;});
+}
+function invoiceLogoSource(){
+  // Porter Design: placeholder zamieniany na base64 w htmlToPdfBase64 (resolvePDFAssets).
+  if(hasBuiltinCatalog())return Promise.resolve("__PD_LOGO_PDF__");
+  if(!SELLER.logoUrl)return Promise.resolve(null);
+  return remoteImageDataUri(SELLER.logoUrl).then(function(d){return d||SELLER.logoUrl;});
+}
+export function invoicePdfFileName(inv){
+  return "Faktura-"+(inv.number||"dokument").replace(/[^\w-]+/g,"_")+".pdf";
+}
+// Zwraca Promise<string> — PDF faktury w base64 (bez prefiksu data:).
+export function buildInvoicePdfBase64(inv,settings,ksefQrUrl){
+  return Promise.all([invoiceQrDataUri(ksefQrUrl),invoiceLogoSource()]).then(function(res){
+    var html=buildInvoicePDFHtml(inv,settings||{},ksefQrUrl,false,{qr:res[0],logo:res[1]});
+    return htmlToPdfBase64(html);
+  }).then(function(b64){
+    if(!b64)throw new Error("Nie udało się wygenerować PDF faktury.");
+    return b64;
+  });
+}
+// To samo jako File — do załączników w oknie maila (ScreenCRM).
+export function buildInvoicePdfFile(inv,settings,ksefQrUrl){
+  return buildInvoicePdfBase64(inv,settings,ksefQrUrl).then(function(b64){
+    var bin=atob(b64),bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    return new File([bytes],invoicePdfFileName(inv),{type:"application/pdf"});
+  });
+}
+
 // \u2500\u2500 EKRAN PO\u015aNIEDNI: AKCJE PO WYSTAWIENIU FAKTURY \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 function InvoiceDetailView(p){
   var [ksefBusy,setKsefBusy]=useState(false);
   var [ksefMsg,setKsefMsg]=useState(null);
   var [ksefErr,setKsefErr]=useState(null);
   var [mailBusy,setMailBusy]=useState(false);
+  var [pdfBusy,setPdfBusy]=useState(false);
   var [mailMsg,setMailMsg]=useState(null);
   var [mailErr,setMailErr]=useState(null);
   var [mailModalOpen,setMailModalOpen]=useState(false);
@@ -3010,13 +3067,20 @@ function InvoiceDetailView(p){
     }).finally(function(){ setKsefBusy(false); });
   }
 
-  function openPDF(){
-    var html=buildInvoicePDFHtml(currentInv,p.settings||{},ksefQrUrl);
-    var w=window.open("","_blank");
-    if(!w){alert("Zablokowano popup. Zezw\u00f3l na wyskakuj\u0105ce okna.");return;}
-    w.document.write(html);
-    w.document.close();
-    setTimeout(function(){w.print();},600);
+  // Pobiera gotowy plik PDF (ten sam, który idzie w załączniku maila).
+  function downloadPDF(){
+    setPdfBusy(true);setMailErr(null);
+    buildInvoicePdfBase64(currentInv,p.settings||{},ksefQrUrl).then(function(b64){
+      var bin=atob(b64),bytes=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      var url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+      var a=document.createElement("a");
+      a.href=url;a.download=invoicePdfFileName(currentInv);
+      document.body.appendChild(a);a.click();document.body.removeChild(a);
+      setTimeout(function(){URL.revokeObjectURL(url);},60000);
+    }).catch(function(e){
+      setMailErr((e&&e.message)||"Nie uda\u0142o si\u0119 wygenerowa\u0107 PDF.");
+    }).finally(function(){setPdfBusy(false);});
   }
 
   // Otwiera okno z podglądem/edycją treści maila przed wysyłką.
@@ -3069,13 +3133,11 @@ function InvoiceDetailView(p){
       return Promise.all([mailGetToken(),signatureAttachment(sig)]);
     }).then(function(res){
       var token=res[0];
-      var html=buildInvoicePDFHtml(currentInv,p.settings||{},ksefQrUrl);
-      var b64=btoa(unescape(encodeURIComponent(html)));
-      var fileName="Faktura-"+(currentInv.number||"dokument").replace(/[^\w-]+/g,"_")+".html";
+      return buildInvoicePdfBase64(currentInv,p.settings||{},ksefQrUrl).then(function(b64){
       var atts=[{
         "@odata.type":"#microsoft.graph.fileAttachment",
-        name:fileName,
-        contentType:"text/html",
+        name:invoicePdfFileName(currentInv),
+        contentType:"application/pdf",
         contentBytes:b64
       }];
       if(res[1])atts.push(res[1]);
@@ -3090,6 +3152,7 @@ function InvoiceDetailView(p){
         method:"POST",
         headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
         body:JSON.stringify({message:message,saveToSentItems:true})
+      });
       });
     }).then(function(r){
       if(!r.ok){
@@ -3198,11 +3261,11 @@ function InvoiceDetailView(p){
       ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",letterSpacing:"0.08em",
         textTransform:"uppercase",marginBottom:14}},"Akcje"),
       ce("div",{style:{display:"flex",gap:10,marginBottom:10,flexWrap:"wrap"}},
-        ce("button",{onClick:openPDF,
-          style:{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,
+        ce("button",{onClick:downloadPDF,disabled:pdfBusy,
+          style:{opacity:pdfBusy?0.6:1,flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,
             padding:"14px 18px",borderRadius:10,border:"2px solid var(--violet)",
             background:"var(--violet)",color:"var(--bg)",cursor:"pointer",fontSize:13,fontWeight:600}},
-          "\uD83D\uDCC4 Pobierz / Drukuj PDF"),
+          (pdfBusy?"Generuj\u0119 PDF\u2026":"\uD83D\uDCC4 Pobierz PDF")),
         currentInv.buyer_email&&ce("button",{
           onClick:function(){
             var mailto="mailto:"+encodeURIComponent(currentInv.buyer_email)
@@ -3310,7 +3373,7 @@ function InvoiceDetailView(p){
         ce("textarea",{value:mailBodyText,onChange:function(e){setMailBodyText(e.target.value);},
           style:Object.assign({},inp,{minHeight:160,resize:"vertical",marginBottom:6})}),
         ce("div",{style:{fontSize:11,color:"var(--t3)",marginBottom:16}},
-          "Za\u0142\u0105cznik: podgl\u0105d faktury (HTML \u2014 odbiorca zapisze jako PDF przez Ctrl+P)."),
+          "Za\u0142\u0105cznik: faktura w formacie PDF."),
         mailErr&&ce("div",{style:{marginBottom:14,padding:"8px 12px",background:"var(--red-l)",
           borderRadius:8,fontSize:12,color:"var(--red)"}},"\u26A0\uFE0F "+mailErr),
         ce("div",{style:{display:"flex",gap:10,justifyContent:"flex-end"}},
