@@ -17,9 +17,26 @@ function jsonRes(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...cors() } });
 }
 
+// Tryb cron (auto-pobieranie): wywołanie serwer→serwer z sekretem KSEF_CRON_SECRET
+// i tenantem w nagłówku x-tenant-id (pg_cron → ksef-autosync → ta funkcja).
+function cronEq(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function verifyUser(req: Request) {
   const SVC = Deno.env.get("SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!SVC) return { ok: false, status: 500, message: "SERVICE_ROLE_KEY not set" };
+  const cronSecret = Deno.env.get("KSEF_CRON_SECRET");
+  const cronGiven = req.headers.get("x-cron-secret") || "";
+  if (cronSecret && cronSecret.length >= 24 && cronGiven && cronEq(cronGiven, cronSecret)) {
+    const tid = req.headers.get("x-tenant-id") || "";
+    if (!UUID_RE.test(tid)) return { ok: false, status: 400, message: "invalid x-tenant-id" };
+    return { ok: true, tenantId: tid as string, service: SVC as string };
+  }
   const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!auth) return { ok: false, status: 401, message: "missing jwt" };
   const r = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SVC, Authorization: `Bearer ${auth}` } });

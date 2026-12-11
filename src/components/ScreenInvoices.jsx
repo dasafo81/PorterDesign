@@ -2072,6 +2072,8 @@ function InvoiceList(p){
   });
   var [dateTo,setDateTo]=useState(function(){ return new Date().toISOString().slice(0,10); });
   var [sess,setSess]=useState(null);
+  // Automatyczne godzinowe pobieranie z KSeF (migracja 0084): lokalny override przełącznika per podmiot.
+  var [autoSyncOv,setAutoSyncOv]=useState({});
   // Menu statusu płatności ("Zapłacono" na liście) — pozycjonowane na sztywno (position:fixed)
   // wg współrzędnych przycisku, żeby nie było przycinane przez overflow:hidden kontenera tabeli.
   var [payMenu,setPayMenu]=useState(null); // {invId, top, left} | null
@@ -2091,6 +2093,14 @@ function InvoiceList(p){
     // Sesja jest zwiazana z konkretnym podmiotem — przy zmianie podmiotu otwieramy nowa.
     if(sess&&sess._entityId===sessionEntityId&&new Date(sess.expiresAt)>new Date()) return Promise.resolve(sess);
     return ksefApi.openSession(sessionEntityId).then(function(s){ s._entityId=sessionEntityId; setSess(s); return s; });
+  }
+
+  function toggleAutoSync(ent,on){
+    setAutoSyncOv(function(o){var n=Object.assign({},o);n[ent.id]=on;return n;});
+    sbApi.saveEntity(ent.id,{ksef_auto_sync:on}).catch(function(e){
+      setAutoSyncOv(function(o){var n=Object.assign({},o);n[ent.id]=!on;return n;});
+      setSyncErr("Nie udało się zmienić automatycznego pobierania: "+(e.message||e));
+    });
   }
 
   function syncKsef(){
@@ -2544,7 +2554,22 @@ function InvoiceList(p){
       ce("button",{onClick:syncKsef,disabled:syncing,style:Object.assign({},btnPrimary,{alignSelf:"flex-end"})},
         syncing?"⏳ Synchronizuję...":"🔄 Pobierz z KSeF"),
       syncErr&&ce("div",{style:{fontSize:12,color:"var(--red)"}},"⚠️ "+syncErr),
-      syncMsg&&ce("div",{style:{fontSize:12,color:"var(--gr)"}},syncMsg)
+      syncMsg&&ce("div",{style:{fontSize:12,color:"var(--gr)"}},syncMsg),
+      (function(){
+        var ent=entityById(sessionEntityId);
+        if(!ent) return null;
+        var on=autoSyncOv[ent.id]!==undefined?autoSyncOv[ent.id]:(ent.ksef_auto_sync!==false);
+        var last=ent.ksef_last_auto_sync_at?new Date(ent.ksef_last_auto_sync_at).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):null;
+        return ce("div",{style:{flexBasis:"100%",display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",fontSize:12,color:"var(--t3)",
+          borderTop:"1px solid var(--bd2)",paddingTop:8}},
+          ce("label",{style:{display:"flex",alignItems:"center",gap:6,cursor:"pointer",color:"var(--t2)"}},
+            ce("input",{type:"checkbox",checked:on,onChange:function(e){toggleAutoSync(ent,e.target.checked);}}),
+            "Pobieraj automatycznie co godzinę"+(entitiesList.length>1?" ("+(ent.name||"podmiot")+")":"")),
+          on&&last&&ce("span",{style:{color:ent.ksef_last_auto_sync_ok===false?"var(--red)":"var(--gr)"}},
+            (ent.ksef_last_auto_sync_ok===false?"⚠️ ":"✓ ")+"Ostatnio "+last+(ent.ksef_last_auto_sync_msg?" — "+ent.ksef_last_auto_sync_msg:"")),
+          on&&!last&&ce("span",null,"Jeszcze nie uruchomione.")
+        );
+      })()
     ),
 
     // Rozbicie bieżącej listy wg typu dokumentu (widoczne od razu, ile jest np. EKO)
