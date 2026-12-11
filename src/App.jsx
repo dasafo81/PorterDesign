@@ -2793,6 +2793,12 @@ export function App(p){
         return mg(x,patch);
       });});
     }
+    function setFabricGroupExcluded(prod,fab,kol,v){
+      setFabricPreviewRows(function(prev){return prev.map(function(x){
+        if(x.prod!==prod||(x.fabName||"-")!==fab||(x.kolor||"-")!==kol)return x;
+        return mg(x,{excluded:v});
+      });});
+    }
     function fabricFieldInput(i,key,placeholder,width){
       return ce("input",{type:"text",value:fabricPreviewRows[i][key]||"",onChange:function(ev){setFabricRowField(i,key,ev.target.value);},placeholder:placeholder,style:{width:width,padding:"7px 9px",fontSize:12,border:"1.5px solid var(--bd2)",borderRadius:8,background:"var(--bg)",color:"var(--t1)"}});
     }
@@ -2845,12 +2851,11 @@ export function App(p){
           var isNewSup=r.prod!==prevProd;
           var supTotal=isNewSup?fabricPreviewRows.reduce(function(a,x){return x.prod===r.prod&&!x.excluded?a+(parseFloat(String(x.metry).replace(",","."))||0):a;},0):0;
           var supActive=isNewSup?fabricPreviewRows.filter(function(x){return x.prod===r.prod&&!x.excluded;}).length:0;
-          var supSkipped=isNewSup?fabricPreviewRows.filter(function(x){return x.prod===r.prod&&x.excluded;}).length:0;
           return ce(Fragment,{key:i},
             isNewSup?ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,margin:i===0?"0 0 8px":"20px 0 8px"}},
               ce("div",null,
                 ce("div",{style:{fontSize:13,fontWeight:700,color:"var(--t1)"}},"\uD83E\uDDF5 "+r.prod),
-                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb"+(supSkipped?" \u00b7 wykluczone: "+supSkipped:""))
+                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb")
               ),
               ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
                 ce("button",{disabled:!supActive,onClick:function(){generateFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"none",background:"var(--t2)",color:"#fff",fontSize:12,fontWeight:600,cursor:supActive?"pointer":"not-allowed",opacity:supActive?1:0.45}},"\uD83D\uDC41\uFE0F Podgl\u0105d \u2014 "+r.prod),
@@ -2861,18 +2866,25 @@ export function App(p){
             isNewSup?(function(){
               var agg={},keys=[];
               fabricPreviewRows.forEach(function(x){
-                if(x.prod!==r.prod||x.excluded)return;
-                var k=(x.fabName||"-")+" — "+(x.kolor||"-");
-                if(!agg[k]){agg[k]=0;keys.push(k);}
-                agg[k]+=parseFloat(String(x.metry).replace(",","."))||0;
+                if(x.prod!==r.prod)return;
+                var fn=x.fabName||"-",kl=x.kolor||"-";
+                var k=fn+" \u2014 "+kl;
+                if(!agg[k]){agg[k]={fn:fn,kl:kl,m:0,n:0,ex:0};keys.push(k);}
+                agg[k].m+=parseFloat(String(x.metry).replace(",","."))||0;
+                agg[k].n++;
+                if(x.excluded)agg[k].ex++;
               });
               keys.sort(function(a,b){return a.localeCompare(b,"pl");});
               return ce("div",{style:{background:"var(--bg2)",border:"1px solid var(--bd3)",borderRadius:12,padding:"10px 14px",marginBottom:8}},
-                ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:6}},"Do zamówienia — tkanina / kolor"),
+                ce("div",{style:{fontSize:11,fontWeight:700,color:"var(--t3)",textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:6}},"Do zam\u00f3wienia \u2014 tkanina / kolor"),
                 keys.map(function(k){
-                  return ce("div",{key:k,style:{display:"flex",justifyContent:"space-between",gap:12,fontSize:13,color:"var(--t1)",padding:"2px 0"}},
-                    ce("span",null,k),
-                    ce("strong",null,agg[k].toFixed(2).replace(".",",")+" mb"));
+                  var a=agg[k],off=a.ex===a.n;
+                  return ce("div",{key:k,style:{display:"flex",alignItems:"center",gap:10,fontSize:13,color:"var(--t1)",padding:"3px 0",opacity:off?0.5:1}},
+                    ce("label",{title:"Wyklucz tę tkaninę z zamówienia (np. jest na magazynie)",style:{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:12,fontWeight:600,color:off?"var(--violet-dark)":"var(--t2)",whiteSpace:"nowrap"}},
+                      ce("input",{type:"checkbox",checked:off,ref:function(el){if(el)el.indeterminate=!off&&a.ex>0;},onChange:function(ev){setFabricGroupExcluded(r.prod,a.fn,a.kl,ev.target.checked);},style:{width:18,height:18,cursor:"pointer"}}),
+                      "Wyklucz"),
+                    ce("span",{style:{flex:1,textDecoration:off?"line-through":"none"}},k),
+                    ce("strong",{style:{textDecoration:off?"line-through":"none"}},a.m.toFixed(2).replace(".",",")+" mb"));
                 })
               );
             })():null,
