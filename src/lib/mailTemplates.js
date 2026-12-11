@@ -219,7 +219,8 @@ export var TEMPLATE_USAGE = {
 // te przepływy, więc nie pokazujemy ich w liście zwykłej wiadomości w Poczcie.
 export var HIDDEN_IN_COMPOSE = {
   faktura:1, ponaglenie:1, faktura_zaliczkowa:1, wplata_start:1, eko_start:1,
-  zamowienie_tkaniny:1, zlecenie_szycia:1
+  zamowienie_tkaniny:1, zlecenie_szycia:1,
+  instrukcja_prania:1, opinia:1   // wysyłane tylko z karty deala (Obsługa posprzedażowa)
 };
 
 // Lista „awaryjna” dla okna maila i Poczty, gdy szablony z bazy się nie wczytały: ta sama lista i treści
