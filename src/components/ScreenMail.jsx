@@ -1608,7 +1608,7 @@ function MailPreview(p){
         p.activeFolder!=="trash"&&p.activeFolder!=="spam"
           ?ce("button",{onClick:function(){p.onSpam&&p.onSpam(head);},style:Object.assign({},BGHOST,{color:"var(--amber)",borderColor:"var(--amber)"})},"🚫 Spam")
           :null,
-        ce("button",{onClick:function(){p.onTrash&&p.onTrash(head);},title:"Klawisz Delete",style:Object.assign({},BGHOST,{color:"var(--red)",borderColor:"var(--red)"})},
+        ce("button",{onClick:function(){p.onTrash&&p.onTrash(head);},title:"Klawisz Delete / Backspace",style:Object.assign({},BGHOST,{color:"var(--red)",borderColor:"var(--red)"})},
           p.activeFolder==="trash"?"🗑️ Usu\u0144 na zawsze":"🗑️ Kosz"
         ),
         ce("div",{style:{position:"relative"}},
@@ -2763,12 +2763,13 @@ export function ScreenMail(p){
   // Zmiana folderu na mobile → zamknij nakładkę z folderami
   ue(function(){ setMobileFoldersOpen(false); }, [activeFolder]);
 
-  // Klawisz Delete usuwa otwarty wątek (do Kosza; w Koszu — na zawsze, po potwierdzeniu).
+  // Klawisz Delete lub Backspace (na Macu „delete” to Backspace) usuwa otwarty wątek
+  // (do Kosza; w Koszu — na zawsze, po potwierdzeniu).
   // Nie reaguje, gdy piszesz w polu tekstowym, ma otwarte okno (kalendarz, galeria) albo
   // jesteś w kreatorze / szkicach / ustawieniach.
   ue(function(){
     function onKey(e){
-      if(e.key!=="Delete"||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+      if((e.key!=="Delete"&&e.key!=="Backspace")||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
       var t=e.target,tag=t&&t.tagName;
       if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||(t&&t.isContentEditable))return;
       if(activeFolder==="compose"||activeFolder==="drafts"||activeFolder==="settings")return;
