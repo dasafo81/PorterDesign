@@ -1007,7 +1007,7 @@ export function InvoiceEditor(p){
           if(m) mx=Math.max(mx,+m[1]||0);
         });
         return mx;
-      }).catch(function(){ return 0; });   // brak odczytu -> polegamy na liczniku
+      }).catch(function(){ return null; });   // brak odczytu -> null = polegamy na liczniku
     }
     function bumpCounter(tries,mx){
       return sbApi.nextInvoiceNumber(docType,numPeriod,ent.id).then(function(nr){
@@ -1027,7 +1027,15 @@ export function InvoiceEditor(p){
     }
     function reserveNumber(){
       return maxUsedNumber()
-        .then(function(mx){ return bumpCounter(0,mx); })
+        .then(function(mx){
+          // Tabela invoices przeczytana: numer = najwyzszy uzyty + 1. Licznik NIE moze
+          // tu wygrac — kazde przerwane zapisanie (np. przeladowanie strony po
+          // rezerwacji numeru, a przed zapisem faktury) podbija go bez powstania faktury,
+          // wiec ucieka do przodu i dawal dziury (np. 7 zamiast 5). Licznik tylko
+          // dociagamy (RPC), zeby nie zostawal w tyle.
+          if(mx!==null) return bumpCounter(0,mx).then(function(){ return mx+1; });
+          return bumpCounter(0,0);   // brak odczytu tabeli -> licznik jako ostatnia deska ratunku
+        })
         .then(function(n){ return ensureFree(n,0); });
     }
 
