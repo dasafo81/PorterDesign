@@ -2850,7 +2850,7 @@ export function App(p){
             isNewSup?ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,margin:i===0?"0 0 8px":"20px 0 8px"}},
               ce("div",null,
                 ce("div",{style:{fontSize:13,fontWeight:700,color:"var(--t1)"}},"\uD83E\uDDF5 "+r.prod),
-                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb"+(supSkipped?" \u00b7 pomini\u0119te z magazynu: "+supSkipped:""))
+                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb"+(supSkipped?" \u00b7 wykluczone: "+supSkipped:""))
               ),
               ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
                 ce("button",{disabled:!supActive,onClick:function(){generateFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"none",background:"var(--t2)",color:"#fff",fontSize:12,fontWeight:600,cursor:supActive?"pointer":"not-allowed",opacity:supActive?1:0.45}},"\uD83D\uDC41\uFE0F Podgl\u0105d \u2014 "+r.prod),
@@ -2877,9 +2877,9 @@ export function App(p){
               );
             })():null,
             ce("div",{style:{padding:"12px 14px",background:"var(--bg2)",borderRadius:12,marginBottom:8,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",border:"1px solid var(--bd3)",opacity:r.excluded?0.5:1}},
-              ce("label",{title:"Zaznacz, jeśli tę tkaninę masz na magazynie — pozycja nie trafi do zamówienia (PDF, mail, sumy)",style:{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:12,fontWeight:600,color:r.excluded?"var(--violet-dark)":"var(--t2)",whiteSpace:"nowrap"}},
+              ce("label",{title:"Wyklucz z zamówienia (np. tkanina jest na magazynie) — pozycja nie trafi do PDF, maila ani sum",style:{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:12,fontWeight:600,color:r.excluded?"var(--violet-dark)":"var(--t2)",whiteSpace:"nowrap"}},
                 ce("input",{type:"checkbox",checked:!!r.excluded,onChange:function(ev){setFabricRowField(i,"excluded",ev.target.checked);},style:{width:18,height:18,cursor:"pointer"}}),
-                "Mam na magazynie"),
+                "Wyklucz"),
               fabricFieldInput(i,"fabName","Tkanina",160),
               fabricFieldInput(i,"kolor","Kolor",110),
               fabricFieldInput(i,"metry","Ilość (mb)",90),
