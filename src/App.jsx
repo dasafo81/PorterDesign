@@ -2809,7 +2809,7 @@ export function App(p){
     // Szwalnia per pozycja: puste pole = szwalnia domyślna z góry ekranu.
     function fabricSupplierRows(sup){
       var def=fabricSewingHouse==="__custom__"?fabricSewingHouseCustom:fabricSewingHouse;
-      return fabricPreviewRows.filter(function(r){return r.prod===sup;}).map(function(r){return mg(r,{house:r.house||def||""});});
+      return fabricPreviewRows.filter(function(r){return r.prod===sup&&!r.excluded;}).map(function(r){return mg(r,{house:r.house||def||""});});
     }
     function generateFabricForSupplier(sup){
       generateFabricOrderPDFFromRows(curClient,sup,fabricSupplierRows(sup),{notes:fabricNotes});
@@ -2843,23 +2843,25 @@ export function App(p){
         :fabricPreviewRows.map(function(r,i){
           var prevProd=i>0?fabricPreviewRows[i-1].prod:null;
           var isNewSup=r.prod!==prevProd;
-          var supTotal=isNewSup?fabricPreviewRows.reduce(function(a,x){return x.prod===r.prod?a+(+x.metry||0):a;},0):0;
+          var supTotal=isNewSup?fabricPreviewRows.reduce(function(a,x){return x.prod===r.prod&&!x.excluded?a+(parseFloat(String(x.metry).replace(",","."))||0):a;},0):0;
+          var supActive=isNewSup?fabricPreviewRows.filter(function(x){return x.prod===r.prod&&!x.excluded;}).length:0;
+          var supSkipped=isNewSup?fabricPreviewRows.filter(function(x){return x.prod===r.prod&&x.excluded;}).length:0;
           return ce(Fragment,{key:i},
             isNewSup?ce("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,margin:i===0?"0 0 8px":"20px 0 8px"}},
               ce("div",null,
                 ce("div",{style:{fontSize:13,fontWeight:700,color:"var(--t1)"}},"\uD83E\uDDF5 "+r.prod),
-                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb")
+                ce("div",{style:{fontSize:11,color:"var(--t3)"}},supTotal.toFixed(2).replace(".",",")+" mb"+(supSkipped?" \u00b7 pomini\u0119te z magazynu: "+supSkipped:""))
               ),
               ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
-                ce("button",{onClick:function(){generateFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"none",background:"var(--t2)",color:"#fff",fontSize:12,fontWeight:600,cursor:"pointer"}},"\uD83D\uDC41\uFE0F Podgl\u0105d \u2014 "+r.prod),
-                ce("button",{onClick:function(){mailFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"1.5px solid var(--bd2)",background:"transparent",color:"var(--t1)",fontSize:12,fontWeight:600,cursor:"pointer"}},"\u2709\uFE0F Wy\u015blij mailem")
+                ce("button",{disabled:!supActive,onClick:function(){generateFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"none",background:"var(--t2)",color:"#fff",fontSize:12,fontWeight:600,cursor:supActive?"pointer":"not-allowed",opacity:supActive?1:0.45}},"\uD83D\uDC41\uFE0F Podgl\u0105d \u2014 "+r.prod),
+                ce("button",{disabled:!supActive,onClick:function(){mailFabricForSupplier(r.prod);},style:{padding:"10px 16px",borderRadius:10,border:"1.5px solid var(--bd2)",background:"transparent",color:"var(--t1)",fontSize:12,fontWeight:600,cursor:supActive?"pointer":"not-allowed",opacity:supActive?1:0.45}},"\u2709\uFE0F Wy\u015blij mailem")
               )
             ):null,
             // Suma mb osobno dla każdej tkaniny + koloru (to inna tkanina — zamawiamy je osobno).
             isNewSup?(function(){
               var agg={},keys=[];
               fabricPreviewRows.forEach(function(x){
-                if(x.prod!==r.prod)return;
+                if(x.prod!==r.prod||x.excluded)return;
                 var k=(x.fabName||"-")+" — "+(x.kolor||"-");
                 if(!agg[k]){agg[k]=0;keys.push(k);}
                 agg[k]+=parseFloat(String(x.metry).replace(",","."))||0;
@@ -2874,7 +2876,10 @@ export function App(p){
                 })
               );
             })():null,
-            ce("div",{style:{padding:"12px 14px",background:"var(--bg2)",borderRadius:12,marginBottom:8,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",border:"1px solid var(--bd3)"}},
+            ce("div",{style:{padding:"12px 14px",background:"var(--bg2)",borderRadius:12,marginBottom:8,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",border:"1px solid var(--bd3)",opacity:r.excluded?0.5:1}},
+              ce("label",{title:"Zaznacz, jeśli tę tkaninę masz na magazynie — pozycja nie trafi do zamówienia (PDF, mail, sumy)",style:{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:12,fontWeight:600,color:r.excluded?"var(--violet-dark)":"var(--t2)",whiteSpace:"nowrap"}},
+                ce("input",{type:"checkbox",checked:!!r.excluded,onChange:function(ev){setFabricRowField(i,"excluded",ev.target.checked);},style:{width:18,height:18,cursor:"pointer"}}),
+                "Mam na magazynie"),
               fabricFieldInput(i,"fabName","Tkanina",160),
               fabricFieldInput(i,"kolor","Kolor",110),
               fabricFieldInput(i,"metry","Ilość (mb)",90),
