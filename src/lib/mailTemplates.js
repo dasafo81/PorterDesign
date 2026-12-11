@@ -12,10 +12,10 @@ function J(arr){return arr.filter(Boolean).join(SP);}
 // Kolejność = kolejność na liście Poczta → Szablony (migracja 0085 ustawia ją w bazie tak samo):
 // najpierw oferty dla klienta, potem płatności, potem po realizacji, na końcu dostawcy i szwalnie.
 export var TEMPLATE_ORDER = [
-  "wstepna","wycena_po_spotkaniu","wycena_eko_owu",
+  "wstepna","wycena_po_spotkaniu",
   "faktura_zaliczkowa","wplata_start","eko_start","faktura","ponaglenie",
   "instrukcja_prania","opinia",
-  "zamowienie_tkaniny","zamowienie_osprzetu","zlecenie_szycia"
+  "zamowienie_tkaniny","zlecenie_szycia"
 ];
 
 // Zasłony i rolety mają osobne PDF-y z rodzajami szycia. W praktyce (ostatnie wysyłki) idzie tylko ten PDF,
@@ -70,19 +70,6 @@ export var SYSTEM_TEMPLATES = {
     ]),
     files:[]
   },
-  // Dokument z podglądu zamówienia wysyłany klientowi, któremu wystawiono fakturę EKO, to zamówienie
-  // (bez kwot): do maila dołącza się OWU (bez faktury EKO), a treść mówi, co klient dostaje w załączeniu.
-  wycena_eko_owu: {
-    label:"Zamówienie i OWU", icon:"📎",
-    subject:"Aranżacje okienne - zamówienie i OWU",
-    body:J([
-      P("Dzień dobry,"),
-      P("w załączeniu przesyłam zamówienie aranżacji okiennych oraz Ogólne Warunki Umowy (OWU)."),
-      P("Bardzo proszę o zapoznanie się z OWU. Zgodnie z nimi dokonanie wpłaty jest równoznaczne z zapoznaniem się z ich treścią i pełną akceptacją."),
-      P("W razie jakichkolwiek pytań pozostaję do dyspozycji.")
-    ]),
-    files:[]
-  },
   // ── Płatności ──────────────────────────────────────────────────────────────
   faktura_zaliczkowa: {
     label:"Faktura zaliczkowa i OWU", icon:"💶",
@@ -103,15 +90,16 @@ export var SYSTEM_TEMPLATES = {
     ]),
     files:[]
   },
-  // Start realizacji dla klienta z fakturą EKO: zamiast potwierdzenia wpłaty (wplata_start) idzie mail
-  // ze szczegółami zamówienia i OWU — bez wzmianki o płatności. Załączniki: zamówienie (PDF) + OWU.
+  // Zamówienie (PDF) + OWU wysyłane klientowi z fakturą EKO: z podglądu zamówienia oraz ze „Start realizacji”
+  // w CRM (zamiast potwierdzenia wpłaty). Załączniki dodaje aplikacja: zamówienie + OWU, bez faktury EKO.
   eko_start: {
-    label:"Zamówienie, OWU i start realizacji (EKO)", icon:"📦",
+    label:"Zamówienie i start realizacji", icon:"📦",
     subject:"Aranżacje okienne - szczegóły zamówienia i rozpoczęcie realizacji",
     body:J([
       P("Dzień dobry,"),
-      P("przesyłamy szczegóły zamówienia oraz Ogólne Warunki Umowy (OWU) i przystępujemy do realizacji."),
-      P("Jeśli mieliby Państwo jeszcze jakieś uwagi do zamówienia, mamy 2 dni na wprowadzenie modyfikacji.")
+      P("w załączeniu przesyłamy szczegóły zamówienia aranżacji okiennych oraz Ogólne Warunki Umowy (OWU) i przystępujemy do realizacji."),
+      P("Jeśli mieliby Państwo jeszcze jakieś uwagi do zamówienia, mamy 2 dni na wprowadzenie modyfikacji."),
+      P("W razie jakichkolwiek pytań pozostaję do dyspozycji.")
     ]),
     files:[]
   },
@@ -165,26 +153,16 @@ export var SYSTEM_TEMPLATES = {
     files:[]
   },
   // ── Dostawcy i szwalnie ────────────────────────────────────────────────────
-  // Dokument (PDF) z pozycjami, metrażem i adresem wysyłki dołącza aplikacja; w treści zostaje to, co
-  // Paulina za każdym razem dopisywała ręcznie: cena belkowa i dopisek na przesyłce.
+  // Jeden szablon dla każdego dostawcy (tkanina, osprzęt): dokument (PDF) z pozycjami, ilościami i adresem
+  // wysyłki dołącza aplikacja; w treści zostaje dopisek na przesyłce.
   zamowienie_tkaniny: {
-    label:"Zamówienie tkaniny", icon:"🧵",
+    label:"Zamówienie u dostawcy", icon:"🧵",
     subject:"Zamówienie p. {clientName}",
     body:J([
       P("Dzień dobry,"),
-      P("Bardzo proszę o realizację zamówienia na tkaninę — pozycje, metraż i adres wysyłki w załączeniu. Cena belkowa zgodnie z wcześniejszymi ustaleniami."),
+      P("Bardzo proszę o realizację zamówienia — pozycje, ilości i adres wysyłki w załączeniu."),
       P("Proszę o wysyłkę z dopiskiem: <b>Porter Design, zlecenie p. {clientName}</b>."),
       P("Proszę o potwierdzenie przyjęcia zamówienia i terminu wysyłki.")
-    ]),
-    files:[]
-  },
-  zamowienie_osprzetu: {
-    label:"Zamówienie osprzętu", icon:"🔩",
-    subject:"Zamówienie osprzętu — {clientName}",
-    body:J([
-      P("Dzień dobry,"),
-      P("W załączeniu przesyłam zamówienie osprzętu."),
-      P("Proszę o potwierdzenie terminu dostawy.")
     ]),
     files:[]
   },
@@ -208,9 +186,6 @@ export var TEMPLATE_USAGE = {
   wycena_po_spotkaniu:{
     where:"Podsumowanie → Wyślij klientowi oraz Podgląd oferty → Wyślij mailem. W Poczcie oznaczony jako domyślny.",
     vars:"{clientName}, {honorific}, {total}, {zaliczka}"},
-  wycena_eko_owu:{
-    where:"Podgląd zamówienia → Wyślij mailem, gdy klientowi wystawiono fakturę EKO (OWU dołącza się automatycznie, faktura EKO nie jest wysyłana).",
-    vars:"{clientName}, {honorific}, {total}, {zaliczka}"},
   faktura_zaliczkowa:{
     where:"CRM, karta deala → wysyłka faktury zaliczkowej z OWU (OWU dołącza się automatycznie).",
     vars:"{numer}, {kwota}"},
@@ -218,7 +193,7 @@ export var TEMPLATE_USAGE = {
     where:"CRM, karta deala → Start realizacji → ✉ Wyślij (potwierdzenie wpłaty i informacja o rozpoczęciu realizacji).",
     vars:"{wplata}, {terminZdanie}"},
   eko_start:{
-    where:"CRM, karta deala → Start realizacji → ✉ Wyślij, gdy klientowi wystawiono fakturę EKO (zamiast potwierdzenia wpłaty; zamówienie PDF i OWU dołączają się automatycznie).",
+    where:"Klient z fakturą EKO: Podgląd zamówienia → Wyślij mailem oraz CRM, karta deala → Start realizacji → ✉ Wyślij (zamiast potwierdzenia wpłaty). Zamówienie PDF i OWU dołączają się automatycznie, faktury EKO nie wysyłamy.",
     vars:"brak (treść bez zmiennych)"},
   faktura:{
     where:"Moduł Faktury → Wyślij fakturę oraz CRM, karta deala → wysyłka faktury dla klienta.",
@@ -233,10 +208,7 @@ export var TEMPLATE_USAGE = {
     where:"CRM, karta deala → Obsługa posprzedażowa → Prośba o opinię (✉ Wyślij).",
     vars:"{clientName}, {honorific}"},
   zamowienie_tkaniny:{
-    where:"Podgląd zamówienia tkaniny → Wyślij mailem do dostawcy (PDF z zamówieniem dołącza się automatycznie).",
-    vars:"{clientName}"},
-  zamowienie_osprzetu:{
-    where:"Podgląd zamówienia osprzętu → Wyślij mailem.",
+    where:"Podgląd zamówienia tkaniny lub osprzętu → Wyślij mailem do dostawcy (PDF z zamówieniem dołącza się automatycznie).",
     vars:"{clientName}"},
   zlecenie_szycia:{
     where:"Zlecenie szycia → Wyślij do szwalni (PDF zlecenia dołącza się automatycznie).",
@@ -246,8 +218,8 @@ export var TEMPLATE_USAGE = {
 // Szablony wywoływane tylko przez aplikację: zawierają zmienne, które znają wyłącznie
 // te przepływy, więc nie pokazujemy ich w liście zwykłej wiadomości w Poczcie.
 export var HIDDEN_IN_COMPOSE = {
-  faktura:1, ponaglenie:1, faktura_zaliczkowa:1, wycena_eko_owu:1, wplata_start:1, eko_start:1,
-  zamowienie_osprzetu:1, zamowienie_tkaniny:1, zlecenie_szycia:1
+  faktura:1, ponaglenie:1, faktura_zaliczkowa:1, wplata_start:1, eko_start:1,
+  zamowienie_tkaniny:1, zlecenie_szycia:1
 };
 
 // Lista „awaryjna” dla okna maila i Poczty, gdy szablony z bazy się nie wczytały: ta sama lista i treści

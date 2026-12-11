@@ -1387,14 +1387,14 @@ export function App(p){
     var tplId=opts.templateId||(opts.body?null:(opts.template==="wstepna"?"wstepna":"wycena_po_spotkaniu"));
     function open(to){
       // opts.ekoOwu (zamówienie): gdy klientowi wystawiono fakturę EKO, do maila dołączamy OWU
-      // (samej faktury EKO nie wysyłamy) i bierzemy treść z szablonu "wycena_eko_owu".
+      // (samej faktury EKO nie wysyłamy) i bierzemy treść z szablonu "eko_start".
       var ekoP=(opts.ekoOwu&&curClient)?sbApi.hasEkoInvoice(curClient.id).catch(function(){
         alert("Nie udało się sprawdzić, czy klient ma fakturę EKO. OWU NIE zostało dołączone do maila — jeśli klient ma fakturę EKO, dołącz je ręcznie.");
         return false;
       }):Promise.resolve(false);
       ekoP.then(function(eko){
         var useOwu=eko&&opts.body==null;
-        var id=useOwu?"wycena_eko_owu":tplId;
+        var id=useOwu?"eko_start":tplId;
         return (id?loadSystemTemplate(id):Promise.resolve(null)).then(function(tpl){
           var filled=tpl?fillTemplate({subject:tpl.subject,body:tpl.body},curClient):null;
           setEmailPdf({html:html,name:useOwu?"Zamówienie - "+(curClient.name||"klient")+".pdf":name,
@@ -2668,7 +2668,7 @@ export function App(p){
       var supName=sup?sup.label:key;
       mailDoc(buildHardwarePDFHtmlFromRows(curClient,rows,{rolNotes:karniszNotes,ksNotes:karniszNotesKs,krNotes:karniszNotesKr}),
         "Zamowienie osprzetu - "+supName.split(",")[0]+".pdf",
-        {to:"",supplier:supName,supplierNameOnly:true,templateId:"zamowienie_osprzetu",noTemplates:true});
+        {to:"",supplier:supName,supplierNameOnly:true,templateId:"zamowienie_tkaniny",noTemplates:true});
     }
     var hwSelCount=karniszPreviewRows.filter(function(r){return !r.skip;}).length;
 

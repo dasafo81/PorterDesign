@@ -2560,7 +2560,7 @@ export function ModalDeal(p){
           }},"📤"),
           ce("div",{style:{flex:1,minWidth:0}},
             ce("div",{style:{fontSize:15,fontWeight:800,color:"var(--t1)"}},
-              mailKind==="opinia"?"Prośba o opinię":mailKind==="zaliczka"?"Faktura zaliczkowa i OWU":mailKind==="faktura"?(billMailIdx===0?"Faktura zaliczkowa i OWU":"Faktura dla klienta"):mailKind==="ponaglenie"?"Ponaglenie do zapłaty":mailKind==="wplata_start"?(payEko?"Zamówienie, OWU i start realizacji":"Potwierdzenie wpłaty i start realizacji"):"Instrukcja prania i czyszczenia"
+              mailKind==="opinia"?"Prośba o opinię":mailKind==="zaliczka"?"Faktura zaliczkowa i OWU":mailKind==="faktura"?(billMailIdx===0?"Faktura zaliczkowa i OWU":"Faktura dla klienta"):mailKind==="ponaglenie"?"Ponaglenie do zapłaty":mailKind==="wplata_start"?(payEko?"Zamówienie i start realizacji":"Potwierdzenie wpłaty i start realizacji"):"Instrukcja prania i czyszczenia"
             ),
             ce("div",{style:{fontSize:12,color:"var(--t3)",marginTop:1}},"Wysyłka z Twojej skrzynki ("+mailProviderLabel()+")")
           ),
