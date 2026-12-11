@@ -254,13 +254,10 @@ export function ModalSewing(p){
     try{
       var html=buildSewingOrderHtmlFromRows(rows,p.client,dta);
       if(!html){alert('Brak wybranych pozycji.');return;}
+      // Temat i treść z szablonu „Zlecenie szycia (szwalnia)” (Poczta → Szablony; domyślna treść w mailTemplates.js).
       p.onMailDoc(html,'Zlecenie szycia - '+((p.client&&p.client.name)||'klient')+'.pdf',{
-        to:'',supplier:house,noTemplates:true,
-        onSent:function(){if(p.onSewingSent)p.onSewingSent(house,termLabel);},title:'✉️ Zlecenie szycia do szwalni',
-        subject:'Zlecenie szycia \u2014 '+((p.client&&p.client.name)||''),
-        body:['Dzie\u0144 dobry,','W za\u0142\u0105czeniu przesy\u0142am zlecenie szycia.',
-          'Prosz\u0119 o potwierdzenie przyj\u0119cia i terminu realizacji.']
-          .map(function(t){return '<div>'+t+'</div>';}).join('<div><br></div>')
+        to:'',supplier:house,noTemplates:true,templateId:'zlecenie_szycia',
+        onSent:function(){if(p.onSewingSent)p.onSewingSent(house,termLabel);},title:'✉️ Zlecenie szycia do szwalni'
       });
     }catch(e){
       console.error('[ModalSewing] mailSewing',e);

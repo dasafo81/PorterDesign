@@ -9,7 +9,7 @@ import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { RecipientInput, parseRecipientList } from './RecipientInput.jsx';
 import { Btn } from './ui.jsx';
 import { buildZip, base64ToBytes, safeFileName } from '../lib/zip.js';
-import { SYSTEM_TEMPLATES, TEMPLATE_USAGE, HIDDEN_IN_COMPOSE, stripClosingGreeting } from '../lib/mailTemplates.js';
+import { SYSTEM_TEMPLATES, TEMPLATE_USAGE, HIDDEN_IN_COMPOSE, stripClosingGreeting, fallbackComposeTemplates } from '../lib/mailTemplates.js';
 const ce = React.createElement;
 // Reeksport dla zgodnosci — definicje mieszkaja teraz w MailShared.jsx.
 export { fillTemplate, RichTextEditor };
@@ -18,27 +18,8 @@ export const MOCK_SENT = [];
 
 export const MOCK_CONTACTS = [];
 
-export const MAIL_TEMPLATES = [
-  {
-    id:"oferta",label:"Oferta",icon:"\uD83D\uDCCB",
-    subject:"Oferta \u2013 {clientName}",
-    body:"Dzie\u0144 dobry,\n\nPrzesy\u0142am wycen\u0119 {honorific} zam\u00f3wienia.\n\nWarto\u015b\u0107: {total} z\u0142\nZaliczka 50%: {zaliczka} z\u0142",
-    suggestAttachments:["pdf_oferta","pdf_uproszczona"]
-  },
-  {
-    id:"potwierdzenie",label:"Potwierdzenie",icon:"\u2705",
-    subject:"Potwierdzenie zam\u00f3wienia",
-    body:"Dzie\u0144 dobry,\n\nPotwierdzam zam\u00f3wienie.",
-    suggestAttachments:["pdf_zlecenie"]
-  },
-  {
-    id:"przypomnienie",label:"Przypomnienie",icon:"\uD83D\uDD14",
-    subject:"Przypomnienie \u2013 wycena",
-    body:"Dzie\u0144 dobry,\n\nPrzypominam o wycenie. Oferta wa\u017cna 30 dni.",
-    suggestAttachments:[]
-  },
-  {id:"wlasny",label:"W\u0142asny",icon:"\u270F\uFE0F",subject:"",body:"",suggestAttachments:[]}
-];
+// Lista awaryjna szablonów (gdy szablony z bazy się nie wczytały) — ta sama co w Poczta → Szablony.
+export const MAIL_TEMPLATES = fallbackComposeTemplates();
 
 // Szablon otwierany domyślnie przy nowej wiadomości.
 // Dopasowanie: najpierw po template_id, potem po nazwie (na wypadek innego id w bazie).

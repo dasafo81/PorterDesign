@@ -10,7 +10,7 @@ import { mergeDuplicateEvents, DEAL_DATE_FIELDS, dealKey, parseDealKey, eventDea
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { DealCorrespondence } from './DealCorrespondence.jsx';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
-import { loadSystemTemplate, fillVars, dropEmptyParas, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
+import { loadSystemTemplate, SYSTEM_TEMPLATES, fillVars, dropEmptyParas, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
 import { ACQ_DIRECT, ACQUISITION_OPTIONS, dealQuoteBreakdown, referralGross } from '../lib/referrals.js';
 import { buildInvoicePDFHtml, buildInvoicePdfFile, InvoiceEditor, calcLineFromGross, splitClientAddr } from './ScreenInvoices.jsx';
 const ce = React.createElement;
@@ -1211,11 +1211,12 @@ export function ModalDeal(p){
       var byLabel=function(lbl){var n=norm(lbl);return (rows||[]).find(function(r){return norm(r.label)===n;})||null;};
       // Po template_id (stałe, migracja 0057); po nazwie tylko jako awaryjne dopasowanie starych wierszy
       var byId=function(id){return (rows||[]).find(function(r){return r.template_id===id;})||null;};
+      // Brak wiersza w bazie (migracja 0085 jeszcze nie uruchomiona) → domyślna treść z mailTemplates.js
       setMailTpls({
-        opinia:byId("opinia")||byLabel("Opinia - swobodna")||byLabel("Prośba o opinię"),
-        instrukcja:byId("instrukcja_prania")||byLabel("Instrukcja prania i czyszczenia")
+        opinia:byId("opinia")||byLabel("Opinia - swobodna")||byLabel("Prośba o opinię")||SYSTEM_TEMPLATES.opinia,
+        instrukcja:byId("instrukcja_prania")||byLabel("Instrukcja prania i czyszczenia")||SYSTEM_TEMPLATES.instrukcja_prania
       });
-    }).catch(function(){setMailTpls({opinia:null,instrukcja:null});});
+    }).catch(function(){setMailTpls({opinia:SYSTEM_TEMPLATES.opinia,instrukcja:SYSTEM_TEMPLATES.instrukcja_prania});});
   },[]);
 
   function save(){
