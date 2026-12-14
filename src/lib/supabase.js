@@ -351,6 +351,27 @@ export const sbApi = {
       return sbFetch("POST","mail_flags",payload);
     });
   },
+  // ── WŁASNE FOLDERY POCZTY — per tenant (tabela mail_folders) ──
+  // Zwraca {folders,assignments} albo null (brak wiersza / błąd) — wtedy UI bierze cache/domyślne.
+  getMailFolders: function(){
+    return sbFetch("GET","mail_folders?select=folders,assignments&limit=1").then(function(rows){
+      var r=rows&&rows[0];
+      if(!r)return null;
+      return {
+        folders:Array.isArray(r.folders)?r.folders:[],
+        assignments:(r.assignments&&typeof r.assignments==="object"&&!Array.isArray(r.assignments))?r.assignments:{}
+      };
+    }).catch(function(){return null;});
+  },
+  saveMailFolders: function(folders,assignments){
+    var payload={folders:folders||[],assignments:assignments||{},updated_at:new Date().toISOString()};
+    return sbFetch("GET","mail_folders?select=tenant_id&limit=1").then(function(rows){
+      if(rows&&rows.length){
+        return sbFetch("PATCH","mail_folders?tenant_id=eq."+rows[0].tenant_id,payload);
+      }
+      return sbFetch("POST","mail_folders",payload);
+    });
+  },
   // Upload obrazka podpisu do bucket mail-signatures
   // Zwraca publiczny URL gotowy do wstawienia w <img src="...">
   uploadSignatureImage: function(email, file){

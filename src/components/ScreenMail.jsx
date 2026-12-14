@@ -446,6 +446,16 @@ function ModalCalendar(p){
   );
 }
 
+// ── Własne foldery: cache lokalny ──
+var DEFAULT_USER_FOLDERS=[{id:"cenniki",label:"Cenniki",icon:"💰",system:false}];
+function getCachedMailFolders(){
+  try{
+    var o=JSON.parse(localStorage.getItem("pd_mail_folders")||"null");
+    if(o&&Array.isArray(o.folders))return {folders:o.folders,assignments:(o.assignments&&typeof o.assignments==="object")?o.assignments:{}};
+  }catch(e){}
+  return {folders:DEFAULT_USER_FOLDERS,assignments:{}};
+}
+
 function ModalNewFolder(p){
   var us=React.useState;
   var sn=us(""),name=sn[0],setName=sn[1];
@@ -2399,10 +2409,25 @@ export function ScreenMail(p){
   var scf=us(null),customForm=scf[0],setCustomForm=scf[1];
   var scErr=us(""),customError=scErr[0],setCustomError=scErr[1];
   var sliss=us(null),loginIssue=sliss[0],setLoginIssue=sliss[1];   // dlaczego powrót z OAuth nie zalogował
-  var suf=us([{id:"cenniki",label:"Cenniki",icon:"💰",system:false}]),userFolders=suf[0],setUserFolders=suf[1];
+  // Własne foldery + przypisanie wiadomości do folderów: Supabase per tenant (tabela mail_folders),
+  // lokalny cache w localStorage na czas wczytywania / tryb offline.
+  var suf=us(function(){return getCachedMailFolders().folders;}),userFolders=suf[0],setUserFolders=suf[1];
+  var sfa=us(function(){return getCachedMailFolders().assignments;}),folderAssign=sfa[0],setFolderAssign=sfa[1];
+  var foldersRef=React.useRef({folders:userFolders,assignments:folderAssign});
+  foldersRef.current={folders:userFolders,assignments:folderAssign};
   var saf=us("inbox"),activeFolder=saf[0],setActiveFolder=saf[1];
   var snf=us(false),showNF=snf[0],setShowNF=snf[1];
-  var smails=us([]),allMails=smails[0],setAllMails=smails[1];
+  var smails=us([]),rawMails=smails[0],setAllMails=smails[1];
+  // Wiadomości w własnych folderach nadal leżą w Odebranych po stronie serwera —
+  // folder z przypisania nakładamy tu, żeby przetrwał odświeżenie i ponowne wejście w pocztę.
+  var allMails=React.useMemo(function(){
+    var fa=folderAssign||{};
+    var ids={};userFolders.forEach(function(f){ids[f.id]=true;});
+    return rawMails.map(function(m){
+      var fid=fa[m.id];
+      return (fid&&ids[fid]&&m.folder!==fid&&m.folder!=="sent")?Object.assign({},m,{folder:fid}):m;
+    });
+  },[rawMails,folderAssign,userFolders]);
   var sloadingMails=us(false),loadingMails=sloadingMails[0],setLoadingMails=sloadingMails[1];
   var smlo=us(false),mailsLoadedOnce=smlo[0],setMailsLoadedOnce=smlo[1];   // true po pierwszej próbie wczytania listy
   var srk=us(0),refreshKey=srk[0],setRefreshKey=srk[1];
@@ -2731,6 +2756,39 @@ export function ScreenMail(p){
       setMailFlags(list);
     }).catch(function(){});
   },[]);
+
+  // Własne foldery per tenant z Supabase (do czasu odpowiedzi działa cache z localStorage).
+  ue(function(){
+    sbApi.getMailFolders().then(function(r){
+      if(!r)return;
+      // Wiersz istnieje, ale pusty = użytkownik nie ma folderów; brak wiersza (null) = foldery domyślne.
+      setUserFolders(r.folders);setFolderAssign(r.assignments);
+      try{localStorage.setItem("pd_mail_folders",JSON.stringify(r));}catch(e){}
+    }).catch(function(){});
+  },[]);
+
+  function persistFolders(folders,assignments){
+    setUserFolders(folders);setFolderAssign(assignments);
+    foldersRef.current={folders:folders,assignments:assignments};
+    try{localStorage.setItem("pd_mail_folders",JSON.stringify({folders:folders,assignments:assignments}));}catch(e){}
+    sbApi.saveMailFolders(folders,assignments).catch(function(){});
+  }
+  function addUserFolder(f){
+    var cur=foldersRef.current;
+    persistFolders(cur.folders.concat([f]),cur.assignments);
+  }
+  // Zapamiętaj, do którego własnego folderu trafiły wiadomości (system. folder = zdjęcie przypisania).
+  function assignMailsToFolder(ids,fid){
+    var cur=foldersRef.current;
+    var isCustom=cur.folders.some(function(f){return f.id===fid;});
+    var next=Object.assign({},cur.assignments);
+    var changed=false;
+    (ids||[]).forEach(function(id){
+      if(isCustom){if(next[id]!==fid){next[id]=fid;changed=true;}}
+      else if(id in next){delete next[id];changed=true;}
+    });
+    if(changed)persistFolders(cur.folders,next);
+  }
 
   // Zapis definicji flag (Ustawienia) \u2014 Supabase + lokalny cache offline
   function saveMailFlags(list){
@@ -3243,7 +3301,8 @@ export function ScreenMail(p){
 
   function moveMailToFolder(mailId,token,targetFolder){
     var folderMap={"trash":"deletedItems","spam":"junkEmail","inbox":"inbox","sent":"sentItems"};
-    var destId=folderMap[targetFolder]||targetFolder;
+    var destId=folderMap[targetFolder];
+    if(!destId)return Promise.resolve(null);   // własny folder aplikacji — nie ma go na serwerze poczty
     return mailFetch("https://graph.microsoft.com/v1.0/me/messages/"+mailId+"/move",{
       method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
       body:JSON.stringify({destinationId:destId})
@@ -3256,6 +3315,7 @@ export function ScreenMail(p){
   }
   function moveMail(mail,folderId){
     setAllMails(function(prev){return prev.map(function(m){return m.id===mail.id?Object.assign({},m,{folder:folderId}):m;});});
+    assignMailsToFolder([mail.id],folderId);
     setSelThread(null);
     if(accessToken&&mail.id&&mail.id.indexOf("m_")!==0) moveMailToFolder(mail.id,accessToken,folderId);
   }
@@ -3285,6 +3345,7 @@ export function ScreenMail(p){
     var ids={};
     list.forEach(function(m){ids[m.id]=true;});
     setAllMails(function(prev){return prev.map(function(m){return ids[m.id]?Object.assign({},m,{folder:fid}):m;});});
+    assignMailsToFolder(Object.keys(ids),fid);
     setSelThread(function(cur){return cur&&cur.mails&&cur.mails.some(function(m){return ids[m.id];})?null:cur;});
     if(accessToken)list.forEach(function(m){if(m.id&&m.id.indexOf("m_")!==0)moveMailToFolder(m.id,accessToken,fid);});
   }
@@ -3326,6 +3387,7 @@ export function ScreenMail(p){
       return prev.filter(function(m){return !delIds[m.id];})
         .map(function(m){return movIds[m.id]?Object.assign({},m,{folder:"trash"}):m;});
     });
+    assignMailsToFolder(Object.keys(delIds).concat(Object.keys(movIds)),"trash");
     setSelThread(null);
     if(!accessToken)return;
     inTrash.forEach(function(m){if(m.id&&m.id.indexOf("m_")!==0)deleteMailPermanent(m.id,accessToken);});
@@ -3335,12 +3397,14 @@ export function ScreenMail(p){
   function spamMail(mail){
     if(!mail)return;
     setAllMails(function(prev){return prev.map(function(m){return m.id===mail.id?Object.assign({},m,{folder:"spam"}):m;});});
+    assignMailsToFolder([mail.id],"spam");
     setSelThread(null);
     if(accessToken&&mail.id&&mail.id.indexOf("m_")!==0) moveMailToFolder(mail.id,accessToken,"spam");
   }
   function restoreMail(mail){
     if(!mail)return;
     setAllMails(function(prev){return prev.map(function(m){return m.id===mail.id?Object.assign({},m,{folder:"inbox"}):m;});});
+    assignMailsToFolder([mail.id],"inbox");
     setSelThread(null);
     if(accessToken&&mail.id&&mail.id.indexOf("m_")!==0) moveMailToFolder(mail.id,accessToken,"inbox");
   }
@@ -3968,6 +4032,6 @@ export function ScreenMail(p){
     ),
 
     calMail&&!calSaved?ce(ModalCalendar,{mail:calMail,onClose:function(){setCalMail(null);},onSave:function(evt){setCalSaved(evt);setCalMail(null);}}):null,
-    showNF?ce(ModalNewFolder,{onClose:function(){setShowNF(false);},onSave:function(f){setUserFolders(function(prev){return prev.concat([f]);});setShowNF(false);mailNavigate(f.id);}}):null
+    showNF?ce(ModalNewFolder,{onClose:function(){setShowNF(false);},onSave:function(f){addUserFolder(f);setShowNF(false);mailNavigate(f.id);}}):null
   );
 }
