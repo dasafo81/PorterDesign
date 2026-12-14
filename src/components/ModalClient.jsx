@@ -20,7 +20,6 @@ export function ModalClient(p){
   var cis=useState(null),contactId=cis[0],setContactId=cis[1];
   var css=useState(""),cSearch=css[0],setCSearch=css[1];
   var cds=useState(false),cDrop=cds[0],setCDrop=cds[1];
-  var sns=useState(true),saveAsNew=sns[0],setSaveAsNew=sns[1];
   var bs=useState(false),busy=bs[0],setBusy=bs[1];
   var qls=useState(""),quoteLabel=qls[0],setQuoteLabel=qls[1];
 
@@ -48,7 +47,6 @@ export function ModalClient(p){
     setEmail(c.email||"");
     setCSearch(c.name||"");
     setCDrop(false);
-    setSaveAsNew(false);
   }
   function clearContact(){
     setContactId(null); setCSearch("");
@@ -87,23 +85,9 @@ export function ModalClient(p){
     createNew();
   }
 
-  function createNew(){
-    if(saveAsNew){
-      setBusy(true);
-      var payload={
-        kind: name.trim().indexOf(" ")>0 && !/(sp\.|s\.c\.|sp\.z|z o\.o|s\.a|firma|studio|salon|fhu|p\.h\.u)/i.test(name) ? "osoba" : "firma",
-        role:"klient",
-        name:name.trim(), street:addr.trim(), postal:postal.trim(), city:city.trim(),
-        email:email.trim(), phone:phone.trim(),
-        default_vat:23, default_payment_days:14, tags:[]
-      };
-      sbApi.addContact(payload)
-        .then(function(data){ var id=data&&data[0]?data[0].id:null; finish(id); })
-        .catch(function(){ finish(null); }); // baza kontrahenta się nie udała — utwórz samą wycenę
-      return;
-    }
-    finish(null);
-  }
+  // Wycena bez odpowiedzi nie trafia do Kontaktów. Kontakt (klient) powstaje dopiero
+  // przy pierwszym dealu w CRM albo przy fakturze (patrz ScreenCRM.addDeal).
+  function createNew(){ finish(null); }
 
   var INP={width:"100%",padding:"14px 16px",fontSize:15,border:"1px solid var(--bd2)",borderRadius:10,marginBottom:10,background:"var(--bg)",color:"var(--t1)",boxSizing:"border-box",display:"block",minHeight:52};
   return ce("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,0.4)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:999}},
@@ -142,11 +126,6 @@ export function ModalClient(p){
       ),
       ce("input",{type:"tel",value:phone,onChange:function(ev){setPhone(ev.target.value);},onKeyDown:function(ev){if(ev.key==="Enter")submit();},placeholder:"Telefon",style:INP}),
       ce("input",{type:"email",value:email,onChange:function(ev){setEmail(ev.target.value);},onKeyDown:function(ev){if(ev.key==="Enter")submit();},placeholder:"E-mail",style:Object.assign({},INP,{marginBottom:12})}),
-
-      // Zapisz jako nowego kontrahenta (gdy nie wybrano z bazy)
-      !contactId&&ce("label",{style:{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"var(--t2)",marginBottom:14,cursor:"pointer"}},
-        ce("input",{type:"checkbox",checked:saveAsNew,onChange:function(ev){setSaveAsNew(ev.target.checked);},style:{width:15,height:15,cursor:"pointer"}}),
-        "Zapisz te dane jako nowy kontakt w bazie"),
 
       // ── Ostrzeżenie o duplikacie ──
       dupe&&!contactId&&ce("div",{style:{border:"1px solid var(--bd2)",borderRadius:10,padding:"12px 14px",marginBottom:14,background:"var(--bg2)"}},

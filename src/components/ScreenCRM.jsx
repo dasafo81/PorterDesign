@@ -13,6 +13,7 @@ import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { loadSystemTemplate, SYSTEM_TEMPLATES, fillVars, dropEmptyParas, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
 import { ACQ_DIRECT, ACQUISITION_OPTIONS, dealQuoteBreakdown, referralGross } from '../lib/referrals.js';
 import { buildInvoicePDFHtml, buildInvoicePdfFile, InvoiceEditor, calcLineFromGross, splitClientAddr } from './ScreenInvoices.jsx';
+import { isSupplierType } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
 
@@ -4746,15 +4747,45 @@ export function ScreenCRM(p){
       .catch(function(){});
   },[gcalToken]);
 
+  // Zapewnia kontakt typu „klient” dla klienta z dealem: awansuje jednorazowego,
+  // dopasowuje istniejący (telefon / e-mail / nazwa) albo zakłada nowy i podpina do wyceny.
+  function ensureClientContact(cl){
+    if(cl.contact_id)return sbApi.promoteContactToClient(cl.contact_id);
+    function nm(s){return String(s||"").toLowerCase().replace(/\s+/g," ").trim();}
+    function ph(s){var d=String(s||"").replace(/\D/g,"");return d.length>=9?d.slice(-9):"";}
+    function link(id){
+      cl.contact_id=id;
+      return sbApi.updateClient(cl.id,{contact_id:id});
+    }
+    return sbApi.getContacts().then(function(rows){
+      var ex=(rows||[]).find(function(c){
+        if(isSupplierType(c.role))return false;
+        return (nm(cl.name)&&nm(c.name)===nm(cl.name))
+          ||(ph(cl.phone)&&ph(c.phone)===ph(cl.phone))
+          ||((cl.email||"").trim()&&(c.email||"").trim().toLowerCase()===(cl.email||"").trim().toLowerCase());
+      });
+      if(ex)return sbApi.promoteContactToClient(ex.id).then(function(){return link(ex.id);});
+      var name=(cl.name||"").trim();
+      return sbApi.addContact({
+        kind: name.indexOf(" ")>0&&!/(sp\.|s\.c\.|sp\.z|z o\.o|s\.a|firma|studio|salon|fhu|p\.h\.u)/i.test(name)?"osoba":"firma",
+        role:"klient", name:name, street:(cl.addr||"").trim(), postal:(cl.postal||"").trim(), city:(cl.city||"").trim(),
+        email:(cl.email||"").trim(), phone:(cl.phone||"").trim(), default_vat:23, default_payment_days:14, tags:[]
+      }).then(function(data){
+        var id=data&&data[0]?data[0].id:null;
+        return id?link(id):null;
+      });
+    });
+  }
+
   function addDeal(){
     if(!newClientId){return;}
     setAdding(true);
     sbApi.addDeal(newClientId).then(function(res){
       var d=res&&res[0]?res[0]:null;
       if(d){setDeals(function(prev){return prev.concat([d]);});}
-      // Kontakt z faktury (jednorazowa transakcja) zostaje klientem, gdy ma deal
+      // Deal = klient w Kontaktach (wycena sama nie tworzy kontaktu)
       var dealCl=(p.clients||[]).find(function(c){return String(c.id)===String(newClientId);});
-      if(dealCl&&dealCl.contact_id)sbApi.promoteContactToClient(dealCl.contact_id).catch(function(){});
+      if(dealCl)ensureClientContact(dealCl).catch(function(e){console.error("Kontakt dla dealu:",e);});
       setNewClientId("");
       setAdding(false);
     }).catch(function(e){alert("Błąd: "+e.message);setAdding(false);});
