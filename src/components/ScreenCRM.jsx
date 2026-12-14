@@ -3730,6 +3730,69 @@ export function CRMKalendarz(p){
     }));
   }
 
+  // Usuwanie wydarzenia z kalendarza. Wydarzenie bywa w kilku kalendarzach naraz (główny + montażysty),
+  // a w widoku jest pokazane jako jedno — usuwamy więc wszystkie kopie, inaczej po odświeżeniu „wraca”.
+  //  • kopie terminu deala: po znaczniku pdKey (też starsze wydarzenia rozpoznane po kliencie i godzinie),
+  //  • zwykłe kopie: ten sam początek i tytuł, tylko w kalendarzach wymienionych w oknie (_calNames).
+  // Termin deala jest czyszczony, żeby synchronizacja nie odtworzyła wydarzenia.
+  function deleteSelectedGcalEvent(ev){
+    // Wpis „Termin z CRM” nie istnieje w Google — usunięcie = wyczyszczenie terminu w dealu
+    if(ev._crmDealId&&!ev.htmlLink){
+      if(!window.confirm('Wyczyścić ten termin w dealu? (Nie ma go jeszcze w Google Calendar.)'))return;
+      var cf=ev._crmDateField||'delivery_date';
+      var cp={};cp[cf]=null;
+      sbApi.updateDeal(ev._crmDealId,cp)
+        .then(function(){mergeDealPatch(ev._crmDealId,cp);setSelectedGcalEv(null);})
+        .catch(function(e){alert('Błąd usuwania terminu: '+((e&&e.message)||'nie udało się zapisać.'));});
+      return;
+    }
+    var link=dealLinkForEvent(ev);
+    var names=(ev._calNames||[]).filter(function(n){return n!==ev._calName;});
+    if(!window.confirm('Usunąć to wydarzenie z Google Calendar?'
+      +(names.length?'\n\nZostaną usunięte też jego kopie w kalendarzach: '+names.join(', ')+'.':'')
+      +(link?'\n\nTermin zostanie też wyczyszczony w dealu.':'')))return;
+    var calId=ev._calId||'primary';
+    function doDel(t){
+      return fetch('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calId)+'/events/'+encodeURIComponent(ev.id),{
+        method:'DELETE',headers:{Authorization:'Bearer '+t}
+      });
+    }
+    var oldStart=ev.start&&ev.start.dateTime?new Date(ev.start.dateTime):null;
+    var own=[calId];
+    if(calId==='primary'){var pc=calList.find(function(c){return c.primary;});if(pc)own.push(pc.id);}
+    function deleteCopies(){
+      return Promise.all(calList.filter(function(c){return own.indexOf(c.id)<0;}).map(function(c){
+        var keyed=link?deleteDealEventCopies(gcalCtx(),c.id,link.key):Promise.resolve();
+        var loose=Promise.resolve();
+        if(oldStart&&ev.summary&&(ev._calNames||[]).indexOf(c.summary)>=0){
+          var base='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(c.id)+'/events';
+          var url=base+'?singleEvents=true&timeMin='+encodeURIComponent(oldStart.toISOString())+'&timeMax='+encodeURIComponent(new Date(oldStart.getTime()+60000).toISOString())+'&q='+encodeURIComponent(ev.summary);
+          loose=gfetch(url).then(function(r){return r.ok?r.json():{items:[]};}).then(function(d){
+            return Promise.all((d.items||[]).filter(function(e){
+              var s0=e.start&&e.start.dateTime;
+              return s0&&Math.abs(new Date(s0)-oldStart)<60000&&(e.summary||'')===ev.summary&&e.status!=='cancelled';
+            }).map(function(e){return gfetch(base+'/'+encodeURIComponent(e.id),{method:'DELETE'});}));
+          }).catch(function(err){console.warn('[gcal] usuwanie kopii wydarzenia',c.id,err);});
+        }
+        return Promise.all([keyed,loose]);
+      }));
+    }
+    doDel(gcalToken)
+      .then(function(r){
+        if(r.status===401){return gcalGetToken().then(function(fresh){setGcalToken(fresh);return doDel(fresh);});}
+        return r;
+      })
+      .then(function(r){
+        // 404/410 — już skasowane (np. przez kopię z innego kalendarza): też traktujemy jako sukces
+        if(!(r.ok||r.status===404||r.status===410)){alert('Błąd usuwania (HTTP '+r.status+').');return;}
+        if(link)syncDealByKey(link.key,null);
+        setSelectedGcalEv(null);
+        setGcalEvents(function(evs){return evs.filter(function(e){return !(e.id===ev.id&&(e._calId||'primary')===calId);});});
+        return deleteCopies().then(function(){fetchEvents(gcalToken);});
+      })
+      .catch(function(){alert('Błąd usuwania wydarzenia.');});
+  }
+
   function moveEventToDate(raw,targetDate,targetTime){
     if(!raw||!gcalToken) return;
     var calId=raw._calId||'primary';
@@ -4291,29 +4354,7 @@ export function CRMKalendarz(p){
         },'\u270F\uFE0F Edytuj wydarzenie'),
         ce('div',{
           style:{marginTop:10,padding:'9px',borderRadius:10,border:'1px solid #ef4444',color:'#ef4444',fontSize:12,fontWeight:700,textAlign:'center',cursor:'pointer'},
-          onClick:function(){
-            var ev=selectedGcalEv;
-            if(!window.confirm('Usunąć to wydarzenie z Google Calendar?'+(eventDealKey(ev)?'\n\nTermin zostanie też wyczyszczony w dealu.':'')))return;
-            var calId=ev._calId||'primary';
-            function doDel(t){
-              return fetch('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calId)+'/events/'+encodeURIComponent(ev.id),{
-                method:'DELETE',headers:{Authorization:'Bearer '+t}
-              });
-            }
-            doDel(gcalToken)
-              .then(function(r){
-                if(r.status===401){return gcalGetToken().then(function(fresh){setGcalToken(fresh);return doDel(fresh);});}
-                return r;
-              })
-              .then(function(r){
-                if(r.status===204||r.ok){
-                  syncDealFromGcalEvent(ev,null);
-                  setSelectedGcalEv(null);
-                  setGcalEvents(function(evs){return evs.filter(function(e){return e.id!==ev.id;});});
-                } else { alert('Błąd usuwania (HTTP '+r.status+').'); }
-              })
-              .catch(function(){alert('Błąd usuwania wydarzenia.');});
-          }
+          onClick:function(){deleteSelectedGcalEvent(selectedGcalEv);}
         },'\uD83D\uDDD1 Usuń wydarzenie')
       )
     ):null,
