@@ -4752,6 +4752,9 @@ export function ScreenCRM(p){
     sbApi.addDeal(newClientId).then(function(res){
       var d=res&&res[0]?res[0]:null;
       if(d){setDeals(function(prev){return prev.concat([d]);});}
+      // Kontakt z faktury (jednorazowa transakcja) zostaje klientem, gdy ma deal
+      var dealCl=(p.clients||[]).find(function(c){return String(c.id)===String(newClientId);});
+      if(dealCl&&dealCl.contact_id)sbApi.promoteContactToClient(dealCl.contact_id).catch(function(){});
       setNewClientId("");
       setAdding(false);
     }).catch(function(e){alert("Błąd: "+e.message);setAdding(false);});
