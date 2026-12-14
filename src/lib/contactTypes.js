@@ -10,7 +10,7 @@ export var CONTACT_KINDS = [
 
 export var CONTACT_TYPES = [
   { id: "klient",         label: "Klient",                  color: "var(--violet-dark)", bg: "var(--violet-l)" },
-  { id: "producent",      label: "Producent",               color: "#047857",            bg: "rgba(5,150,105,0.12)" },
+  { id: "producent",      label: "Kontrahent",              color: "#047857",            bg: "rgba(5,150,105,0.12)" },
   { id: "podwykonawca",   label: "Podwykonawca",            color: "#b45309",            bg: "rgba(217,119,6,0.12)" },
   { id: "projektant",     label: "Projektant",              color: "#0e7490",            bg: "rgba(8,145,178,0.12)" },
   { id: "wspolpraca",     label: "Współpraca",              color: "#be185d",            bg: "rgba(219,39,119,0.10)" },
