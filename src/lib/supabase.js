@@ -214,6 +214,16 @@ export const sbApi = {
   deleteContact: function(id){
     return sbFetch("DELETE","contacts?id=eq."+id);
   },
+  // Scala duplikaty kontaktu w jeden: zapisuje polaczone dane w kontakcie glownym,
+  // przepina wyceny i faktury z duplikatow na niego, a dopiero potem usuwa duplikaty
+  // (kolejnosc ma znaczenie: przy bledzie w polowie nic nie ginie, krok mozna powtorzyc).
+  mergeContacts: function(keepId,dupIds,merged){
+    var inList="in.("+dupIds.join(",")+")";
+    return sbFetch("PATCH","contacts?id=eq."+keepId,merged)
+      .then(function(){ return sbFetch("PATCH","clients?contact_id="+inList,{contact_id:keepId}); })
+      .then(function(){ return sbFetch("PATCH","invoices?contact_id="+inList,{contact_id:keepId}); })
+      .then(function(){ return sbFetch("DELETE","contacts?id="+inList); });
+  },
   // Faktury danego kontrahenta (Faza 3 \u2014 karta z histori\u0105)
   getContactInvoices: function(contactId){
     return sbFetch("GET","invoices?contact_id=eq."+contactId+"&select=*&order=created_at.desc");

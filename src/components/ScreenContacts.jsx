@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { sbApi } from '../lib/supabase.js';
 import { S, Btn, Pill, Panel, Group, PageHeader, FilterMenu, FilterTag } from './ui.jsx';
+import { findDuplicateGroups, suggestKeeper, buildMergedContact } from '../lib/contactMerge.js';
 import { CONTACT_KINDS, CONTACT_TYPES, PERSON_ROLES, normType, typeInfo, personRoleLabel, contactPersons } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
@@ -364,6 +365,62 @@ function ContactRow(p){
   );
 }
 
+// ── Scalanie duplikatów ──────────────────────────────────────────────────────
+function MergeGroup(p){
+  var g=p.group;
+  var s;
+  s=useState(suggestKeeper(g.contacts).id); var keepId=s[0], setKeepId=s[1];
+  s=useState({});                            var skipped=s[0], setSkipped=s[1];   // id -> true (wyłączone ze scalania)
+  s=useState(false);                         var busy=s[0], setBusy=s[1];
+  s=useState(null);                          var err=s[0], setErr=s[1];
+
+  var chosen=g.contacts.filter(function(c){return c.id===keepId||!skipped[c.id];});
+  var dups=chosen.filter(function(c){return c.id!==keepId;});
+  var keeper=g.contacts.filter(function(c){return c.id===keepId;})[0];
+
+  function doMerge(){
+    if(!dups.length)return;
+    setBusy(true); setErr(null);
+    sbApi.mergeContacts(keepId,dups.map(function(c){return c.id;}),buildMergedContact(keeper,dups))
+      .then(function(){ p.onMerged(); })
+      .catch(function(e){ setErr((e&&e.message)||"Błąd scalania"); setBusy(false); });
+  }
+
+  return ce("div",{style:Object.assign({},S.card,{padding:"12px 14px"})},
+    ce("div",{style:{fontSize:12,color:"var(--t2)",marginBottom:8}},
+      "Powód: "+(g.reasons.join(", ")||"podobne dane")),
+    g.contacts.map(function(c){
+      var isKeep=c.id===keepId;
+      var detail=[c.email,c.phone,c.nip?"NIP "+c.nip:"",[c.postal,c.city].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+      return ce("div",{key:c.id,style:{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderTop:"1px solid var(--bd3)",opacity:(!isKeep&&skipped[c.id])?0.45:1}},
+        ce("input",{type:"radio",name:"keep-"+g.ids[0],checked:isKeep,onChange:function(){setKeepId(c.id);},"aria-label":"Kontakt główny",title:"Zostaw jako główny"}),
+        ce("div",{style:{flex:1,minWidth:0}},
+          ce("div",{style:{fontSize:14,fontWeight:700,color:"var(--t1)",overflowWrap:"anywhere"}},c.name||"—",
+            isKeep?ce("span",{style:{marginLeft:8,fontSize:11,fontWeight:700,color:"var(--gr)"}},"zostaje"):null),
+          ce("div",{style:{fontSize:12,color:"var(--t2)",overflowWrap:"anywhere"}},detail||"brak danych")),
+        isKeep?null:ce("label",{style:{display:"flex",alignItems:"center",gap:6,fontSize:12,color:"var(--t2)",cursor:"pointer",whiteSpace:"nowrap"}},
+          ce("input",{type:"checkbox",checked:!skipped[c.id],onChange:function(e){
+            var n=Object.assign({},skipped); n[c.id]=!e.target.checked; setSkipped(n);}}),
+          "scal"));
+    }),
+    ce(ErrBox,{text:err}),
+    ce("div",{style:{display:"flex",justifyContent:"flex-end",marginTop:10}},
+      ce(Btn,{variant:"primary",size:"sm",disabled:busy||!dups.length,onClick:doMerge},
+        busy?"Scalam…":"Scal "+chosen.length+" w jeden")));
+}
+
+function ModalMerge(p){
+  var groups=findDuplicateGroups(p.contacts);
+  return ce(Overlay,{onClose:p.onClose,maxWidth:680},
+    ce(ModalHead,{onClose:p.onClose},
+      ce("div",{style:{fontSize:16,fontWeight:700}},"Powtarzające się kontakty"),
+      ce("div",{style:{fontSize:12,color:"var(--t2)",marginTop:4}},
+        "Zaznacz kontakt, który ma zostać. Wyceny, deale i faktury z pozostałych zostaną do niego przepięte, brakujące dane uzupełnione, a duplikaty usunięte.")),
+    groups.length===0
+      ?ce("div",{style:{fontSize:14,color:"var(--t2)",padding:"24px 0",textAlign:"center"}},"Nie znaleziono powtórzeń. 🎉")
+      :groups.map(function(g){ return ce(MergeGroup,{key:g.ids.join("|"),group:g,onMerged:p.onMerged}); }));
+}
+
 // ── Ekran KONTAKTY ───────────────────────────────────────────────────────────
 export function ScreenContacts(p){
   var s;
@@ -377,6 +434,7 @@ export function ScreenContacts(p){
   s=useState(null);  var editing=s[0], setEditing=s[1];   // contact | {} (new) | null
   s=useState(null);  var detail=s[0], setDetail=s[1];     // contact | null
   s=useState(null);  var confirmDel=s[0], setConfirmDel=s[1];
+  s=useState(false); var merging=s[0], setMerging=s[1];
 
   function load(){
     setLoading(true);
@@ -412,6 +470,7 @@ export function ScreenContacts(p){
     return false;
   });
 
+  var dupCount=findDuplicateGroups(contacts).length;
   function afterSave(){ setEditing(null); load(); }
   function doDelete(c){
     sbApi.deleteContact(c.id).then(function(){ setConfirmDel(null); setDetail(null); load(); })
@@ -430,7 +489,9 @@ export function ScreenContacts(p){
 
   return ce("div",{style:{maxWidth:1280,margin:"0 auto"}},
     ce(PageHeader,{title:"Kontakty",subtitle:contacts.length+" w bazie"+(anyFilter?" · pokazano "+filtered.length:""),
-      actions:ce(Btn,{variant:"primary",onClick:function(){setEditing({});}},"+ Nowy kontakt")}),
+      actions:ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+        dupCount?ce(Btn,{variant:"outline",icon:"\u21C4",onClick:function(){setMerging(true);}},"Scal duplikaty ("+dupCount+")"):null,
+        ce(Btn,{variant:"primary",onClick:function(){setEditing({});}},"+ Nowy kontakt"))}),
 
     ce(ErrBox,{text:err}),
 
@@ -467,6 +528,7 @@ export function ScreenContacts(p){
         }))
     ),
 
+    merging&&ce(ModalMerge,{contacts:contacts,onClose:function(){setMerging(false);},onMerged:load}),
     editing!==null&&ce(ModalContact,{contact:editing,onClose:function(){setEditing(null);},onSave:afterSave}),
     detail!==null&&ce(ContactDetail,{contact:detail,onClose:function(){setDetail(null);},
       onEdit:function(c){setDetail(null);setEditing(c);},
