@@ -13,6 +13,7 @@ import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { loadSystemTemplate, SYSTEM_TEMPLATES, fillVars, dropEmptyParas, loadMailSignature, appendSignature, signatureAttachment } from '../lib/mailTemplates.js';
 import { ACQ_DIRECT, ACQUISITION_OPTIONS, dealQuoteBreakdown, referralGross } from '../lib/referrals.js';
 import { buildInvoicePDFHtml, buildInvoicePdfFile, InvoiceEditor, calcLineFromGross, splitClientAddr } from './ScreenInvoices.jsx';
+import { isSupplierType } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
 
@@ -367,6 +368,8 @@ export function ModalDeal(p){
   var sinstcal2=useState(d.installer_calendar_id2||""),installerCalId2=sinstcal2[0],setInstallerCalId2=sinstcal2[1];
   var sinslbl2=useState(d.install_label2||""),installLabel2=sinslbl2[0],setInstallLabel2=sinslbl2[1];
   var sac=useState(d.acquisition||""),acquisition=sac[0],setAcquisition=sac[1];
+  // Własne źródło wpisane ręcznie (poza listą polecających — bez prowizji)
+  var sacc=useState(!!(d.acquisition&&ACQUISITION_OPTIONS.indexOf(d.acquisition)<0)),acqCustom=sacc[0],setAcqCustom=sacc[1];
   var sdl=useState(d.deadline?String(d.deadline).slice(0,10):""),deadline=sdl[0],setDeadline=sdl[1];
   var ssh=useState(d.sewing_house||""),sewingHouse=ssh[0],setSewingHouse=ssh[1];
   // Historia zleceń szycia (kolumna sewing_orders); deal sprzed historii pokazuje dotychczasowe pojedyncze zlecenie.
@@ -1233,7 +1236,7 @@ export function ModalDeal(p){
       installer_name2:installerName2||null,
       installer_calendar_id2:installerCalId2||null,
       install_label2:installLabel2||null,
-      acquisition:acquisition||null,
+      acquisition:(acquisition||"").trim()||null,
       sewing_house:sewingHouse||null,
       sewing_sent_date:sewingSentDate||null,
       sewing_term:sewingTerm||null,
@@ -2279,10 +2282,27 @@ export function ModalDeal(p){
           ),
           ce("div",null,
             ce("label",{style:{fontSize:11,color:"var(--t3)",display:"block",marginBottom:4}},"SKĄD KLIENT"),
-            ce("select",{value:acquisition,onChange:function(ev){setAcquisition(ev.target.value);},style:INP},
-              (ACQUISITION_OPTIONS.indexOf(acquisition)<0?ACQUISITION_OPTIONS.concat([acquisition]):ACQUISITION_OPTIONS)
-                .map(function(o,i){return ce("option",{key:i,value:o},o?(ACQUISITION_OPTIONS.indexOf(o)<0?o+" (dotychczasowa wartość)":o):"— wybierz —");})
+            ce("select",{
+              value:acqCustom?"__custom__":acquisition,
+              onChange:function(ev){
+                var v=ev.target.value;
+                if(v==="__custom__"){
+                  setAcqCustom(true);
+                  if(ACQUISITION_OPTIONS.indexOf(acquisition)>=0)setAcquisition("");
+                } else {
+                  setAcqCustom(false);
+                  setAcquisition(v);
+                }
+              },
+              style:INP},
+              ACQUISITION_OPTIONS.map(function(o,i){return ce("option",{key:i,value:o},o||"— wybierz —");})
+                .concat([ce("option",{key:"custom",value:"__custom__"},"Inne (wpisz ręcznie)…")])
             ),
+            acqCustom?ce("input",{
+              type:"text",value:acquisition,placeholder:"Wpisz źródło, np. Instagram, polecenie sąsiada…",
+              onChange:function(ev){setAcquisition(ev.target.value);},
+              style:Object.assign({},INP,{marginTop:6})
+            }):null,
             (function(){
               // Prowizja: polecający + Polecenie % na wycenie -> kwota trafia do zestawienia w Faktury → Wydatki
               var g=(acquisition&&acquisition!==ACQ_DIRECT&&ACQUISITION_OPTIONS.indexOf(acquisition)>=0)?referralGross(cl):0;
@@ -4746,12 +4766,45 @@ export function ScreenCRM(p){
       .catch(function(){});
   },[gcalToken]);
 
+  // Zapewnia kontakt typu „klient” dla klienta z dealem: awansuje jednorazowego,
+  // dopasowuje istniejący (telefon / e-mail / nazwa) albo zakłada nowy i podpina do wyceny.
+  function ensureClientContact(cl){
+    if(cl.contact_id)return sbApi.promoteContactToClient(cl.contact_id);
+    function nm(s){return String(s||"").toLowerCase().replace(/\s+/g," ").trim();}
+    function ph(s){var d=String(s||"").replace(/\D/g,"");return d.length>=9?d.slice(-9):"";}
+    function link(id){
+      cl.contact_id=id;
+      return sbApi.updateClient(cl.id,{contact_id:id});
+    }
+    return sbApi.getContacts().then(function(rows){
+      var ex=(rows||[]).find(function(c){
+        if(isSupplierType(c.role))return false;
+        return (nm(cl.name)&&nm(c.name)===nm(cl.name))
+          ||(ph(cl.phone)&&ph(c.phone)===ph(cl.phone))
+          ||((cl.email||"").trim()&&(c.email||"").trim().toLowerCase()===(cl.email||"").trim().toLowerCase());
+      });
+      if(ex)return sbApi.promoteContactToClient(ex.id).then(function(){return link(ex.id);});
+      var name=(cl.name||"").trim();
+      return sbApi.addContact({
+        kind: name.indexOf(" ")>0&&!/(sp\.|s\.c\.|sp\.z|z o\.o|s\.a|firma|studio|salon|fhu|p\.h\.u)/i.test(name)?"osoba":"firma",
+        role:"klient", name:name, street:(cl.addr||"").trim(), postal:(cl.postal||"").trim(), city:(cl.city||"").trim(),
+        email:(cl.email||"").trim(), phone:(cl.phone||"").trim(), default_vat:23, default_payment_days:14, tags:[]
+      }).then(function(data){
+        var id=data&&data[0]?data[0].id:null;
+        return id?link(id):null;
+      });
+    });
+  }
+
   function addDeal(){
     if(!newClientId){return;}
     setAdding(true);
     sbApi.addDeal(newClientId).then(function(res){
       var d=res&&res[0]?res[0]:null;
       if(d){setDeals(function(prev){return prev.concat([d]);});}
+      // Deal = klient w Kontaktach (wycena sama nie tworzy kontaktu)
+      var dealCl=(p.clients||[]).find(function(c){return String(c.id)===String(newClientId);});
+      if(dealCl)ensureClientContact(dealCl).catch(function(e){console.error("Kontakt dla dealu:",e);});
       setNewClientId("");
       setAdding(false);
     }).catch(function(e){alert("Błąd: "+e.message);setAdding(false);});

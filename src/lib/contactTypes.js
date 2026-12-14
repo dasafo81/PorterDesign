@@ -1,6 +1,7 @@
 // Kontakty (dawniej Kontrahenci): słowniki rodzaju, typu i roli osoby kontaktowej.
 // contacts.kind   — rodzaj: firma | osoba (osoba prywatna)
 // contacts.role   — typ kontaktu (poniżej); stare wartości dostawca/oba obsługiwane wstecznie
+//   klient = był deal w CRM; jednorazowa = tylko strona faktury (awans na klienta przy pierwszym dealu)
 // contacts.persons — [{name, role, email, phone}], role osoby: przedstawiciel | biuro | zamowienia
 
 export var CONTACT_KINDS = [
@@ -10,7 +11,8 @@ export var CONTACT_KINDS = [
 
 export var CONTACT_TYPES = [
   { id: "klient",         label: "Klient",                  color: "var(--violet-dark)", bg: "var(--violet-l)" },
-  { id: "producent",      label: "Producent",               color: "#047857",            bg: "rgba(5,150,105,0.12)" },
+  { id: "jednorazowa",    label: "Jednorazowa transakcja",  color: "#475569",            bg: "rgba(100,116,139,0.14)" },
+  { id: "producent",      label: "Kontrahent",              color: "#047857",            bg: "rgba(5,150,105,0.12)" },
   { id: "podwykonawca",   label: "Podwykonawca",            color: "#b45309",            bg: "rgba(217,119,6,0.12)" },
   { id: "projektant",     label: "Projektant",              color: "#0e7490",            bg: "rgba(8,145,178,0.12)" },
   { id: "wspolpraca",     label: "Współpraca",              color: "#be185d",            bg: "rgba(219,39,119,0.10)" },
@@ -42,7 +44,8 @@ export function isSupplierType(role) {
   var t = normType(role);
   return t === "producent" || t === "podwykonawca";
 }
-export function isClientType(role) { return normType(role) === "klient"; }
+// Strona sprzedaży: klient (był deal w CRM) albo jednorazowa transakcja (tylko faktura)
+export function isClientType(role) { var t = normType(role); return t === "klient" || t === "jednorazowa"; }
 export function contactPersons(c) {
   return Array.isArray(c && c.persons) ? c.persons : [];
 }

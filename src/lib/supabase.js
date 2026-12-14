@@ -211,6 +211,12 @@ export const sbApi = {
     if(!contactId)return Promise.resolve();
     return sbFetch("PATCH","clients?contact_id=eq."+contactId,data);
   },
+  // Pierwszy deal w CRM robi z "jednorazowej transakcji" pełnoprawnego klienta.
+  // Warunkowy PATCH (role=eq.jednorazowa) — inne typy zostają nietknięte.
+  promoteContactToClient: function(contactId){
+    if(!contactId)return Promise.resolve();
+    return sbFetch("PATCH","contacts?id=eq."+contactId+"&role=eq.jednorazowa",{role:"klient"});
+  },
   deleteContact: function(id){
     return sbFetch("DELETE","contacts?id=eq."+id);
   },

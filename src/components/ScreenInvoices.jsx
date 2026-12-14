@@ -1060,7 +1060,7 @@ export function InvoiceEditor(p){
     var contactPromise=(!contactId&&saveAsContact&&buyerName.trim())
       ? sbApi.addContact({
           kind: buyerNip.trim()?"firma":"osoba",
-          role: isZakupDir?"producent":"klient",
+          role: isZakupDir?"producent":"jednorazowa",
           name:buyerName.trim(), nip:buyerNip.trim(),
           street:buyerAddr.trim(), postal:buyerPostal.trim(), city:buyerCity.trim(),
           email:buyerEmail.trim(), phone:"", default_vat:23, default_payment_days:14, tags:[]
