@@ -162,6 +162,25 @@ function upsertDealEventNow(ctx, o) {
   });
 }
 
+// Usuwa z kalendarza kopie terminu deala (po znaczniku pdKey) — np. z kalendarza poprzedniego
+// montażysty po zmianie montażysty. Rusza tylko wpisy z tym znacznikiem, czyli utworzone przez aplikację.
+// except: lista id wydarzeń, które mają zostać.
+export function deleteDealEventCopies(ctx, calId, key, except) {
+  var base = API + encodeURIComponent(calId) + "/events";
+  return req(ctx, base + "?privateExtendedProperty=" + encodeURIComponent("pdKey=" + key) + "&maxResults=10")
+    .then(json).then(function (d) {
+      var items = (d.items || []).filter(function (e) { return e.status !== "cancelled" && (!except || except.indexOf(e.id) < 0); });
+      return items.reduce(function (chain, e) {
+        return chain.then(function () {
+          return req(ctx, base + "/" + encodeURIComponent(e.id), { method: "DELETE" }).then(function (r) {
+            if (!r.ok && r.status !== 404 && r.status !== 410) throw new Error("GCal " + r.status);
+          });
+        });
+      }, Promise.resolve());
+    })
+    .catch(function (e) { console.warn("[gcal] usuwanie kopii u poprzedniego montażysty nie powiodło się", calId, e); });
+}
+
 // Przenosi „bliźniacze” kopie wydarzenia (kalendarz główny + kalendarz montażysty) na nowy termin,
 // zamiast zostawiać je na starej godzinie (stąd bywały duplikaty). Szuka w każdym kalendarzu:
 //  • wydarzeń ze znacznikiem pdKey = o.key,

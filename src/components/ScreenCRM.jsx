@@ -6,7 +6,7 @@ import { htmlToPdfBase64 } from '../lib/pdf.js';
 import { gcalLogin, gcalLogout, gcalGetToken, gcalHasValidToken, gcalWaitReady, GCAL_CLIENT_ID, GCAL_SCOPES } from '../lib/gcal.js';
 import { montazLinkOrNull, buildMontazPayload } from '../lib/montazShare.js';
 import { renderMontazHtml } from '../../api/_montazView.js';
-import { mergeDuplicateEvents, DEAL_DATE_FIELDS, dealKey, parseDealKey, eventDealKey, syncDealDateToGcal, installerCalendarId, installerNameFor, moveDealTwins, dealStartDate, dealFieldTitle } from '../lib/gcalDealSync.js';
+import { mergeDuplicateEvents, deleteDealEventCopies, DEAL_DATE_FIELDS, dealKey, parseDealKey, eventDealKey, syncDealDateToGcal, installerCalendarId, installerNameFor, moveDealTwins, dealStartDate, dealFieldTitle } from '../lib/gcalDealSync.js';
 import { mailGetToken, mailGetActiveAccount, mailFetch, mailProviderLabel } from '../lib/mailClient.js';
 import { DealCorrespondence } from './DealCorrespondence.jsx';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
@@ -3142,6 +3142,21 @@ export function CRMKalendarz(p){
     return syncDealDateToGcal(ctx,Object.assign({},deal,patch),clientOfDeal(deal),field,calList,{forceDur:true})
       .catch(function(e){console.warn('[gcal] kopia terminu w kalendarzu monta\u017cysty',e);});
   }
+  // Zmiana / zdjęcie montażysty: kopia terminu w kalendarzu poprzedniego montażysty ma zniknąć,
+  // inaczej on dalej widzi cudzy montaż. oldCalId liczymy przed zapisem (ze stanu deala sprzed zmiany).
+  function oldInstallerCalFor(ev,field){
+    var deal=draftDeal(ev);
+    if(!deal)return null;
+    var primary=(calList.find(function(c){return c.primary;})||calList[0]||{}).id||'primary';
+    var oc=installerCalendarId(deal,field,calList);
+    return oc&&oc!==primary&&oc!=='primary'?oc:null;
+  }
+  function dropOldInstallerCopy(ev,field,oldCalId,keepCalIds){
+    var deal=draftDeal(ev);
+    var newCal=ev.installer?installerCalFor(ev.installer):null;
+    if(!deal||!oldCalId||oldCalId===newCal||(keepCalIds||[]).indexOf(oldCalId)>=0)return Promise.resolve();
+    return deleteDealEventCopies(gcalCtx(),oldCalId,dealKey(deal.id,field));
+  }
   function warnMissingInstaller(ev){
     if(ev.installer&&!installerCalFor(ev.installer))
       alert('Zapisano, ale nie znaleziono w Google kalendarza monta\u017cysty: '+ev.installer+'.\nMonta\u017cysta nie zobaczy tego terminu, dop\u00f3ki kalendarz o takiej nazwie nie b\u0119dzie dost\u0119pny dla tego konta (z prawem zapisu).');
@@ -3338,6 +3353,7 @@ export function CRMKalendarz(p){
         var crmDeal=calendarDeals.find(function(x){return String(x.id)===String(ev._crmDealId);});
         var crmClient=crmDeal&&(p.clients||[]).find(function(c){return String(c.id)===String(crmDeal.client_id);});
         var crmOld=crmDeal&&crmDeal[crmField]?dealStartDate(crmDeal[crmField]):null;
+        var crmOldInstCal=oldInstallerCalFor(ev,crmField);
         (crmOld&&crmClient&&crmClient.name
           ? moveDealTwins(gcalCtx(),calList,{key:dealKey(ev._crmDealId,crmField),clientName:crmClient.name,oldStart:crmOld,newStart:crmDateTime,newEnd:end})
           : Promise.resolve())
@@ -3345,7 +3361,8 @@ export function CRMKalendarz(p){
           .then(function(){return sbApi.updateDeal(ev._crmDealId,crmPatch);})
           .then(function(){
             mergeDealPatch(ev._crmDealId,crmPatch);
-            return (crmField==='delivery_date'||crmField==='delivery_date2')?syncInstallerCopy(ev,crmField,crmPatch):null;
+            if(crmField!=='delivery_date'&&crmField!=='delivery_date2')return null;
+            return syncInstallerCopy(ev,crmField,crmPatch).then(function(){return dropOldInstallerCopy(ev,crmField,crmOldInstCal,[]);});
           })
           .then(function(){
             setNewEvDraft(null);
@@ -3365,6 +3382,8 @@ export function CRMKalendarz(p){
         end:{dateTime:end.toISOString(),timeZone:'Europe/Warsaw'}};
       // Wydarzenie powiązane z terminem deala (też starsze, bez znacznika): oznacz je i przenieś kopie
       var editLink=ev._rawEv?dealLinkForEvent(ev._rawEv):null;
+      var editLk=editLink&&parseDealKey(editLink.key);
+      var editOldInstCal=(editLk&&ev.dealId&&(editLk.field==='delivery_date'||editLk.field==='delivery_date2'))?oldInstallerCalFor(ev,editLk.field):null;
       if(editLink&&!eventDealKey(ev._rawEv))patchBody.extendedProperties={"private":{pdKey:editLink.key}};
       // Zwykłe wydarzenie z wybranym dealem/montażystą: dołącz dane klienta, adres i montażystę
       var freeDeal=!editLink?draftDeal(ev):null,freeClient=clientOfDeal(freeDeal),freeAddr=clientAddress(freeClient);
@@ -3377,7 +3396,11 @@ export function CRMKalendarz(p){
         if(freeDeal&&freeDeal.title)info.push('Deal: '+freeDeal.title);
         var absent=info.filter(function(l){return curDesc.indexOf(l)<0;});
         if(absent.length)curDesc=absent.join('\n')+(curDesc?'\n'+curDesc:'');
-        if(ev.installer&&curDesc.indexOf('Monta\u017cysta: '+ev.installer)<0)curDesc+=(curDesc?'\n':'')+'Monta\u017cysta: '+ev.installer;
+        if(ev.installer&&curDesc.indexOf('Monta\u017cysta: '+ev.installer)<0){
+          // zamiast dopisywa\u0107 drug\u0105 lini\u0119 \u2014 podmie\u0144 dotychczasow\u0105 (zmiana monta\u017cysty)
+          curDesc=curDesc.split('\n').filter(function(l){return l.indexOf('Monta\u017cysta: ')!==0;}).join('\n');
+          curDesc+=(curDesc?'\n':'')+'Monta\u017cysta: '+ev.installer;
+        }
         patchBody.description=curDesc;
         if(freeAddr)patchBody.location=freeAddr;
       }
@@ -3404,7 +3427,8 @@ export function CRMKalendarz(p){
           if(lk&&ev.dealId&&(lk.field==='delivery_date'||lk.field==='delivery_date2')){
             var ip=installerPatch(ev,lk.field);
             ip[DEAL_DURATION_FIELD[lk.field]]=Math.round((end-start)/60000);
-            return sbApi.updateDeal(ev.dealId,ip).then(function(){mergeDealPatch(ev.dealId,ip);var np={};np[lk.field]=start.toISOString();return syncInstallerCopy(ev,lk.field,Object.assign({},ip,np));});
+            return sbApi.updateDeal(ev.dealId,ip).then(function(){mergeDealPatch(ev.dealId,ip);var np={};np[lk.field]=start.toISOString();return syncInstallerCopy(ev,lk.field,Object.assign({},ip,np));})
+              .then(function(){return dropOldInstallerCopy(ev,lk.field,editOldInstCal,[patchCalId]);});
           }
           // Zwykłe wydarzenie: kopia w kalendarzu montażysty
           if(freeInstCal&&freeInstCal!==patchCalId){
@@ -3621,6 +3645,10 @@ export function CRMKalendarz(p){
     if(!pk||DEAL_DATE_FIELDS.indexOf(pk.field)<0)return Promise.resolve();
     var patch={};
     patch[pk.field]=newStart?newStart.toISOString():null;
+    // Termin przenosi się razem z wydarzeniem (kopie przesunięte wcześniej) — automat synchronizujący
+    // nie ma wysyłać go jeszcze raz na stan pośredni (nowa data, stary montażysta).
+    var curDeal=calendarDeals.find(function(x){return String(x.id)===String(pk.dealId);});
+    if(curDeal&&newStart)markDealSynced(Object.assign({},curDeal,patch),pk.field);
     return sbApi.updateDeal(pk.dealId,patch).then(function(){
       setCalendarDeals(function(deals){
         return deals.map(function(deal){return String(deal.id)===String(pk.dealId)?Object.assign({},deal,patch):deal;});
