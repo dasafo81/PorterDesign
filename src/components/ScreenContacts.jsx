@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { sbApi } from '../lib/supabase.js';
 import { S, Btn, Pill, Panel, Group, PageHeader, FilterMenu, FilterTag } from './ui.jsx';
 import SenderSignature from './SenderSignature.jsx';
+import { auditContacts } from '../lib/contactAudit.js';
 import { findDuplicateGroups, suggestKeeper, buildMergedContact } from '../lib/contactMerge.js';
 import { CONTACT_KINDS, CONTACT_TYPES, PERSON_ROLES, normType, typeInfo, personRoleLabel, contactPersons } from '../lib/contactTypes.js';
 const ce = React.createElement;
@@ -380,6 +381,68 @@ function ContactRow(p){
   );
 }
 
+// ── Uzupełnianie wybrakowanych kontaktów ─────────────────────────────────────
+function ModalAudit(p){
+  var s;
+  s=useState(null);   var audit=s[0], setAudit=s[1];       // null = liczę
+  s=useState({});     var off=s[0], setOff=s[1];           // id -> true (odznaczone)
+  s=useState(false);  var busy=s[0], setBusy=s[1];
+  s=useState(null);   var err=s[0], setErr=s[1];
+  s=useState(null);   var done=s[0], setDone=s[1];
+
+  useEffect(function(){
+    sbApi.getLinkedClientsLite()
+      .then(function(cl){ setAudit(auditContacts(p.contacts,cl||[])); })
+      .catch(function(e){ setErr((e&&e.message)||"Błąd odczytu wycen"); setAudit({proposals:[],incomplete:[]}); });
+  // eslint-disable-next-line
+  },[]);
+
+  var chosen=audit?audit.proposals.filter(function(x){return !off[x.contact.id];}):[];
+
+  function apply(){
+    setBusy(true); setErr(null);
+    var ok=0;
+    // po kolei — przy błędzie wiemy, ile już zapisano
+    chosen.reduce(function(prev,x){
+      return prev.then(function(){ return sbApi.updateContact(x.contact.id,x.patch).then(function(){ok++;}); });
+    },Promise.resolve())
+      .then(function(){ setDone(ok); setBusy(false); p.onChanged(); })
+      .catch(function(e){ setErr((e&&e.message)||"Błąd zapisu (zapisano "+ok+")"); setBusy(false); p.onChanged(); });
+  }
+
+  return ce(Overlay,{onClose:p.onClose,maxWidth:700},
+    ce(ModalHead,{onClose:p.onClose},
+      ce("div",{style:{fontSize:16,fontWeight:700}},"Uzupełnij braki w kontaktach"),
+      ce("div",{style:{fontSize:12,color:"var(--t2)",marginTop:4}},
+        "Dane biorę z powiązanych wycen tego samego kontaktu. Uzupełniam tylko puste pola i dopełniam samo imię do imienia i nazwiska — niczego wypełnionego nie nadpisuję.")),
+    ce(ErrBox,{text:err}),
+    done!==null?ce("div",{style:{fontSize:13,color:"var(--gr)",fontWeight:600,marginBottom:12}},"✓ Uzupełniono kontaktów: "+done):null,
+    !audit?ce("div",{style:{fontSize:14,color:"var(--t2)",padding:"24px 0",textAlign:"center"}},"Sprawdzam…"):
+    ce("div",null,
+      audit.proposals.length===0?ce("div",{style:{fontSize:14,color:"var(--t2)",padding:"16px 0"}},"Nie ma nic do uzupełnienia z wycen."):
+      ce("div",null,
+        ce("div",{style:S.label},"Do uzupełnienia z wycen ("+audit.proposals.length+")"),
+        audit.proposals.map(function(x){
+          var c=x.contact;
+          return ce("div",{key:c.id,style:{display:"flex",gap:10,alignItems:"flex-start",padding:"9px 0",borderTop:"1px solid var(--bd3)",opacity:off[c.id]?0.45:1}},
+            ce("input",{type:"checkbox",checked:!off[c.id],onChange:function(e){var n=Object.assign({},off);n[c.id]=!e.target.checked;setOff(n);},"aria-label":"Uzupełnij "+c.name,style:{marginTop:3}}),
+            ce("div",{style:{flex:1,minWidth:0}},
+              ce("div",{style:{fontSize:14,fontWeight:700,color:"var(--t1)",overflowWrap:"anywhere"}},c.name||"—"),
+              ce("div",{style:{fontSize:12,color:"var(--t2)",overflowWrap:"anywhere"}},x.changes.join(" · "))));
+        }),
+        ce("div",{style:{display:"flex",justifyContent:"flex-end",marginTop:12}},
+          ce(Btn,{variant:"primary",disabled:busy||!chosen.length,onClick:apply},busy?"Zapisuję…":"Uzupełnij zaznaczone ("+chosen.length+")"))),
+      audit.incomplete.length?ce("div",{style:{marginTop:20}},
+        ce("div",{style:S.label},"Nadal wybrakowane — brak danych w wycenach ("+audit.incomplete.length+")"),
+        ce("div",{style:{fontSize:12,color:"var(--t2)",marginBottom:6}},"Kliknij, aby otworzyć kartę — dane można pobrać ze stopki maila."),
+        audit.incomplete.map(function(x){
+          return ce("div",{key:x.contact.id,onClick:function(){p.onOpen(x.contact);},role:"button",tabIndex:0,
+            style:{display:"flex",justifyContent:"space-between",gap:10,padding:"7px 0",borderTop:"1px solid var(--bd3)",cursor:"pointer",fontSize:13}},
+            ce("span",{style:{fontWeight:600,color:"var(--t1)",overflowWrap:"anywhere"}},x.contact.name||"—"),
+            ce("span",{style:{color:"var(--t2)",whiteSpace:"nowrap"}},x.why));
+        })):null));
+}
+
 // ── Scalanie duplikatów ──────────────────────────────────────────────────────
 function MergeGroup(p){
   var g=p.group;
@@ -450,6 +513,7 @@ export function ScreenContacts(p){
   s=useState(null);  var detail=s[0], setDetail=s[1];     // contact | null
   s=useState(null);  var confirmDel=s[0], setConfirmDel=s[1];
   s=useState(false); var merging=s[0], setMerging=s[1];
+  s=useState(false); var auditing=s[0], setAuditing=s[1];
 
   function load(){
     setLoading(true);
@@ -505,6 +569,7 @@ export function ScreenContacts(p){
   return ce("div",{style:{maxWidth:1280,margin:"0 auto"}},
     ce(PageHeader,{title:"Kontakty",subtitle:contacts.length+" w bazie"+(anyFilter?" · pokazano "+filtered.length:""),
       actions:ce("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+        ce(Btn,{variant:"outline",icon:"\u270E",onClick:function(){setAuditing(true);}},"Uzupełnij braki"),
         dupCount?ce(Btn,{variant:"outline",icon:"\u21C4",onClick:function(){setMerging(true);}},"Scal duplikaty ("+dupCount+")"):null,
         ce(Btn,{variant:"primary",onClick:function(){setEditing({});}},"+ Nowy kontakt"))}),
 
@@ -543,6 +608,7 @@ export function ScreenContacts(p){
         }))
     ),
 
+    auditing&&ce(ModalAudit,{contacts:contacts,onClose:function(){setAuditing(false);},onChanged:load,onOpen:function(c){setAuditing(false);setDetail(c);}}),
     merging&&ce(ModalMerge,{contacts:contacts,onClose:function(){setMerging(false);},onMerged:load}),
     editing!==null&&ce(ModalContact,{contact:editing,onClose:function(){setEditing(null);},onSave:afterSave}),
     detail!==null&&ce(ContactDetail,{contact:detail,onClose:function(){setDetail(null);},

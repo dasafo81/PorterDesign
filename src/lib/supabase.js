@@ -234,6 +234,10 @@ export const sbApi = {
   getContactInvoices: function(contactId){
     return sbFetch("GET","invoices?contact_id=eq."+contactId+"&select=*&order=created_at.desc");
   },
+  // Wyceny powiazane z jakimkolwiek kontaktem (do wykrywania brakow w kontaktach)
+  getLinkedClientsLite: function(){
+    return sbFetch("GET","clients?select=id,name,addr,postal,city,phone,email,contact_id,updated_at&deleted_at=is.null&contact_id=not.is.null&order=updated_at.desc");
+  },
   // Wyceny (clients) danego kontrahenta
   getContactQuotes: function(contactId){
     return sbFetch("GET","clients?contact_id=eq."+contactId+"&select=id,name,status,created_at&order=id.desc");
