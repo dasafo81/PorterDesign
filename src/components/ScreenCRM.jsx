@@ -3707,6 +3707,29 @@ export function CRMKalendarz(p){
   // godzinowej (widok tygodnia/dnia) — nadpisuje godzinę zamiast zawsze
   // zachowywać oryginalną, jak to było wcześniej, i ustawia czas trwania
   // na stałe 30 minut (zamiast zachowywać oryginalny czas trwania).
+  // Zwykłe wydarzenie (bez deala) bywa skopiowane do kalendarza montażysty — bez znacznika pdKey.
+  // Przy przeciąganiu przesuwamy też takie kopie (ten sam początek i tytuł w innym kalendarzu),
+  // bo inaczej zostają na starej godzinie i w kalendarzu pojawia się dubel.
+  function moveLooseCopies(raw,oldStart,newStartObj,newEndObj){
+    var summary=raw.summary||'';
+    if(!summary)return Promise.resolve();
+    var own=[raw._calId||'primary'];
+    if(own[0]==='primary'){var pc=calList.find(function(c){return c.primary;});if(pc)own.push(pc.id);}
+    return Promise.all(calList.filter(function(c){return own.indexOf(c.id)<0;}).map(function(c){
+      var base='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(c.id)+'/events';
+      var url=base+'?singleEvents=true&timeMin='+encodeURIComponent(oldStart.toISOString())+'&timeMax='+encodeURIComponent(new Date(oldStart.getTime()+60000).toISOString())+'&q='+encodeURIComponent(summary);
+      return gfetch(url).then(function(r){return r.ok?r.json():{items:[]};}).then(function(d){
+        var same=(d.items||[]).filter(function(e){
+          var s0=e.start&&e.start.dateTime;
+          return s0&&Math.abs(new Date(s0)-oldStart)<60000&&(e.summary||'')===summary&&e.status!=='cancelled'&&!eventDealKey(e);
+        });
+        return Promise.all(same.map(function(e){
+          return gfetch(base+'/'+encodeURIComponent(e.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({start:newStartObj,end:newEndObj})});
+        }));
+      }).catch(function(err){console.warn('[gcal] przesuwanie kopii wydarzenia',c.id,err);});
+    }));
+  }
+
   function moveEventToDate(raw,targetDate,targetTime){
     if(!raw||!gcalToken) return;
     var calId=raw._calId||'primary';
@@ -3760,6 +3783,7 @@ export function CRMKalendarz(p){
       .then(function(r){
         if(!r.ok)throw new Error('HTTP '+r.status);
         if(dragLink)relinkDealEvent(raw,dragLink,new Date(newStartObj.dateTime),new Date(newEndObj.dateTime)).then(function(){fetchEvents(gcalToken);});
+        else if(!isAllDay)moveLooseCopies(raw,oldStart,newStartObj,newEndObj).then(function(){fetchEvents(gcalToken);});
       })
       .catch(function(){
         setGcalEvents(prevSnapshot);
