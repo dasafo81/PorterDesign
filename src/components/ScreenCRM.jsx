@@ -368,6 +368,8 @@ export function ModalDeal(p){
   var sinstcal2=useState(d.installer_calendar_id2||""),installerCalId2=sinstcal2[0],setInstallerCalId2=sinstcal2[1];
   var sinslbl2=useState(d.install_label2||""),installLabel2=sinslbl2[0],setInstallLabel2=sinslbl2[1];
   var sac=useState(d.acquisition||""),acquisition=sac[0],setAcquisition=sac[1];
+  // Własne źródło wpisane ręcznie (poza listą polecających — bez prowizji)
+  var sacc=useState(!!(d.acquisition&&ACQUISITION_OPTIONS.indexOf(d.acquisition)<0)),acqCustom=sacc[0],setAcqCustom=sacc[1];
   var sdl=useState(d.deadline?String(d.deadline).slice(0,10):""),deadline=sdl[0],setDeadline=sdl[1];
   var ssh=useState(d.sewing_house||""),sewingHouse=ssh[0],setSewingHouse=ssh[1];
   // Historia zleceń szycia (kolumna sewing_orders); deal sprzed historii pokazuje dotychczasowe pojedyncze zlecenie.
@@ -1234,7 +1236,7 @@ export function ModalDeal(p){
       installer_name2:installerName2||null,
       installer_calendar_id2:installerCalId2||null,
       install_label2:installLabel2||null,
-      acquisition:acquisition||null,
+      acquisition:(acquisition||"").trim()||null,
       sewing_house:sewingHouse||null,
       sewing_sent_date:sewingSentDate||null,
       sewing_term:sewingTerm||null,
@@ -2280,10 +2282,27 @@ export function ModalDeal(p){
           ),
           ce("div",null,
             ce("label",{style:{fontSize:11,color:"var(--t3)",display:"block",marginBottom:4}},"SKĄD KLIENT"),
-            ce("select",{value:acquisition,onChange:function(ev){setAcquisition(ev.target.value);},style:INP},
-              (ACQUISITION_OPTIONS.indexOf(acquisition)<0?ACQUISITION_OPTIONS.concat([acquisition]):ACQUISITION_OPTIONS)
-                .map(function(o,i){return ce("option",{key:i,value:o},o?(ACQUISITION_OPTIONS.indexOf(o)<0?o+" (dotychczasowa wartość)":o):"— wybierz —");})
+            ce("select",{
+              value:acqCustom?"__custom__":acquisition,
+              onChange:function(ev){
+                var v=ev.target.value;
+                if(v==="__custom__"){
+                  setAcqCustom(true);
+                  if(ACQUISITION_OPTIONS.indexOf(acquisition)>=0)setAcquisition("");
+                } else {
+                  setAcqCustom(false);
+                  setAcquisition(v);
+                }
+              },
+              style:INP},
+              ACQUISITION_OPTIONS.map(function(o,i){return ce("option",{key:i,value:o},o||"— wybierz —");})
+                .concat([ce("option",{key:"custom",value:"__custom__"},"Inne (wpisz ręcznie)…")])
             ),
+            acqCustom?ce("input",{
+              type:"text",value:acquisition,placeholder:"Wpisz źródło, np. Instagram, polecenie sąsiada…",
+              onChange:function(ev){setAcquisition(ev.target.value);},
+              style:Object.assign({},INP,{marginTop:6})
+            }):null,
             (function(){
               // Prowizja: polecający + Polecenie % na wycenie -> kwota trafia do zestawienia w Faktury → Wydatki
               var g=(acquisition&&acquisition!==ACQ_DIRECT&&ACQUISITION_OPTIONS.indexOf(acquisition)>=0)?referralGross(cl):0;
