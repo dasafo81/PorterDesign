@@ -2936,6 +2936,11 @@ export function CRMKalendarz(p){
   // w Google Calendar. Przy otwarciu kalendarza dosyłamy te, których tam jeszcze nie ma
   // (raz na sesję na każdą wartość daty); późniejsze zmiany dat synchronizuje karta deala.
   var syncedDealsRef=React.useRef({});
+  function dealSyncKey(deal,f){
+    return [deal.id,f,deal[f],deal.installer_name||"",deal.installer_name2||"",deal.installer_calendar_id||"",deal.installer_calendar_id2||""].join("|");
+  }
+  // Termin zapisany właśnie ręcznie (okno zdarzenia / edycja) — automat poniżej ma go nie wysyłać drugi raz
+  function markDealSynced(deal,f){syncedDealsRef.current[dealSyncKey(deal,f)]=true;}
   React.useEffect(function(){
     if(!gcalToken||!calList.length)return;
     var todayStart=new Date();todayStart.setHours(0,0,0,0);
@@ -2946,7 +2951,7 @@ export function CRMKalendarz(p){
         if(!deal[f])return;
         var dt=new Date(deal[f]);
         if(isNaN(dt.getTime())||dt<todayStart)return;
-        var sk=[deal.id,f,deal[f],deal.installer_name||"",deal.installer_name2||"",deal.installer_calendar_id||"",deal.installer_calendar_id2||""].join("|");
+        var sk=dealSyncKey(deal,f);
         if(syncedDealsRef.current[sk])return;
         syncedDealsRef.current[sk]=true;
         jobs.push({sk:sk,deal:deal,client:client,field:f});
@@ -3133,6 +3138,7 @@ export function CRMKalendarz(p){
     var deal=draftDeal(ev);
     if(!deal||!ev.installer)return Promise.resolve();
     var ctx=Object.assign(gcalCtx(),{montazLink:function(dl,cli){return montazLinkOrNull(cli,dl.id);}});
+    markDealSynced(Object.assign({},deal,patch),field);
     return syncDealDateToGcal(ctx,Object.assign({},deal,patch),clientOfDeal(deal),field,calList,{forceDur:true})
       .catch(function(e){console.warn('[gcal] kopia terminu w kalendarzu monta\u017cysty',e);});
   }
@@ -3438,6 +3444,7 @@ export function CRMKalendarz(p){
       if(lField==='delivery_date'){lPatch.installer_name=ev.installer||null;lPatch.installer_calendar_id=installerCalFor(ev.installer)||null;}
       if(lField==='delivery_date2'){lPatch.installer_name2=ev.installer||null;lPatch.installer_calendar_id2=installerCalFor(ev.installer)||null;}
       var lUpdated=Object.assign({},linkDeal,lPatch);
+      markDealSynced(lUpdated,lField);
       var lCtx=Object.assign(gcalCtx(),{montazLink:function(dl,cli){return montazLinkOrNull(cli,dl.id);}});
       setNewEvDraft(function(d){return Object.assign({},d,{saving:true});});
       sbApi.updateDeal(linkDeal.id,lPatch)

@@ -90,9 +90,24 @@ function json(r) {
 
 function tzTime(d) { return { dateTime: d.toISOString(), timeZone: "Europe/Warsaw" }; }
 
+// Zapisy tego samego terminu (kalendarz + klucz) idą jeden po drugim. Bez tego dwie równoległe
+// synchronizacje (okno „Nowe zdarzenie” i automat reagujący na zmianę deala) obie nie znajdowały
+// wpisu po pdKey i obie go tworzyły — stąd kilka kopii obok siebie w Google Calendar.
+var _upsertQueue = {};
+
+export function upsertDealEvent(ctx, o) {
+  var qk = o.calId + "|" + o.key;
+  var prev = _upsertQueue[qk] || Promise.resolve();
+  var run = prev.catch(function () {}).then(function () { return upsertDealEventNow(ctx, o); });
+  var tail = run.catch(function () {});
+  _upsertQueue[qk] = tail;
+  tail.then(function () { if (_upsertQueue[qk] === tail) delete _upsertQueue[qk]; });
+  return run;
+}
+
 // Tworzy wydarzenie albo aktualizuje już istniejące (po znaczniku pdKey).
 // o: { calId, key, summary, description, location, start:Date, durMin, clientName }
-export function upsertDealEvent(ctx, o) {
+function upsertDealEventNow(ctx, o) {
   var base = API + encodeURIComponent(o.calId) + "/events";
 
   function patch(id, body) {
