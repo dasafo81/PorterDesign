@@ -1546,7 +1546,7 @@ function MailPreview(p){
   return ce("div",{style:narrow?{display:"block",height:"100%",overflowY:"auto",WebkitOverflowScrolling:"touch",overscrollBehaviorY:"contain"}:{display:"flex",flexDirection:"column",height:"100%"}},
     lbNode,
     senderCard?ce(ModalSender,{name:senderCard.name,email:senderCard.email,contacts:p.contacts||[],
-      onAdded:function(row){if(p.onContactAdded)p.onContactAdded(row);},onClose:function(){setSenderCard(null);}}):null,
+      onAdded:function(row){if(p.onContactAdded)p.onContactAdded(row);},onUpdated:function(row){if(p.onContactUpdated)p.onContactUpdated(row);},onClose:function(){setSenderCard(null);}}):null,
     ce("div",{style:{padding:narrow?"6px 12px 10px":"16px 20px 14px",borderBottom:"1px solid var(--bd2)",flexShrink:0}},
       ce("div",{style:{fontWeight:700,fontSize:narrow?15:16,color:"var(--t1)",marginBottom:narrow?8:10,lineHeight:1.3,display:"flex",alignItems:"center",gap:8}},
         head.subject,
@@ -3884,7 +3884,7 @@ export function ScreenMail(p){
       ),
       ce("div",{style:isMobile?{width:"100%",display:mobileShowingThread?"flex":"none",flexDirection:"column",minWidth:0,overflow:"hidden"}:{flex:1,minWidth:0,overflow:"hidden"}},
         isMobile?ce("button",{onClick:function(){setSelThread(null);},style:{flexShrink:0,alignSelf:"flex-start",margin:"0 0 8px",padding:"6px 12px",borderRadius:8,border:"1px solid var(--bd2)",background:"var(--bg)",color:"var(--t2)",fontSize:12,cursor:"pointer"}},"\u2039 Wr\u00f3\u0107 do listy"):null,
-        ce(MailPreview,{thread:selThread,accessToken:accessToken,contacts:contacts,onContactAdded:function(row){setContacts(function(prev){return (prev||[]).concat([row]);});},onTokenRefresh:function(tok){setAccessToken(tok);},onCalendar:function(){if(selThread&&selThread.head)setCalMail(selThread.head);},
+        ce(MailPreview,{thread:selThread,accessToken:accessToken,contacts:contacts,onContactAdded:function(row){setContacts(function(prev){return (prev||[]).concat([row]);});},onContactUpdated:function(row){setContacts(function(prev){return (prev||[]).map(function(c){return c.id===row.id?row:c;});});},onTokenRefresh:function(tok){setAccessToken(tok);},onCalendar:function(){if(selThread&&selThread.head)setCalMail(selThread.head);},
           flags:mailFlags,onToggleFlag:toggleFlag,
           onReply:function(head,bodyCache){
             setReplyConv(head.conversationId||null);

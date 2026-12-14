@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { sbApi } from '../lib/supabase.js';
 import { S, Btn, Pill } from './ui.jsx';
+import SenderSignature from './SenderSignature.jsx';
+import { signatureToContactPatch } from '../lib/signature.js';
 import { CONTACT_KINDS, CONTACT_TYPES, typeInfo, contactPersons, personRoleLabel } from '../lib/contactTypes.js';
 const ce = React.createElement;
 
@@ -48,15 +50,18 @@ export default function ModalSender(p) {
   s = useState(false);                          var busy = s[0], setBusy = s[1];
   s = useState(null);                           var err = s[0], setErr = s[1];
   s = useState(null);                           var added = s[0], setAdded = s[1];
+  s = useState(null);                           var override = s[0], setOverride = s[1];   // kontakt po uzupełnieniu ze stopki
+  s = useState(null);                           var sig = s[0], setSig = s[1];
+  var guessed = guessName(p.name, email);
 
   var found = findContactByEmail(p.contacts, email);
-  var contact = added || (found && found.contact);
+  var contact = override || added || (found && found.contact);
   var person = found && found.person;
 
   function add() {
     if (!name.trim()) { setErr("Podaj imię i nazwisko lub nazwę firmy"); return; }
     setBusy(true); setErr(null);
-    var payload = { kind: kind, role: role, name: name.trim(), email: email };
+    var payload = Object.assign({ kind: kind, role: role, name: name.trim(), email: email }, signatureToContactPatch(sig, {}));
     sbApi.addContact(payload)
       .then(function(rows) {
         var row = (Array.isArray(rows) ? rows[0] : rows) || payload;
@@ -100,6 +105,20 @@ export default function ModalSender(p) {
         ce("label", { style: S.label }, "E-mail"),
         ce("a", { href: "mailto:" + email, style: { fontSize: 14, color: "var(--violet-dark)", overflowWrap: "anywhere" } }, email)),
 
+      ce(SenderSignature, { email: email, contact: contact || null,
+        onLoaded: function(sg) {
+          setSig(sg);
+          // Brak nazwy w nagłówku maila (zgadliśmy ją z adresu) — podpowiedz imię i nazwisko ze stopki
+          if (sg.name) setName(function(cur) { return cur === guessed ? sg.name : cur; });
+        },
+        onApply: contact ? function(patch) {
+          return sbApi.updateContact(contact.id, patch).then(function(rows) {
+            var row = (Array.isArray(rows) ? rows[0] : rows) || Object.assign({}, contact, patch);
+            setOverride(row);
+            if (p.onUpdated) p.onUpdated(row);
+          });
+        } : null }),
+
       contact
         ? ce("div", null,
             person ? ce("div", { style: { fontSize: 13, color: "var(--t2)", marginBottom: 10 } },
@@ -118,6 +137,8 @@ export default function ModalSender(p) {
                 style: Object.assign({}, S.input, S.inputSm), autoFocus: true })),
             ce("div", { style: { marginBottom: 12 } }, ce("label", { style: S.label }, "Rodzaj"), pills(kind, setKind, CONTACT_KINDS)),
             ce("div", { style: { marginBottom: 14 } }, ce("label", { style: S.label }, "Typ kontaktu"), pills(role, setRole, CONTACT_TYPES)),
+            sig && Object.keys(signatureToContactPatch(sig, {})).length
+              ? ce("div", { style: { fontSize: 12, color: "var(--t2)", marginBottom: 12 } }, "Telefon, NIP i adres ze stopki zostaną dodane do kontaktu.") : null,
             err ? ce("div", { style: { background: "var(--red-l)", border: "1px solid var(--red-border)", borderRadius: 11,
                 padding: "10px 12px", fontSize: 12, color: "var(--red)", marginBottom: 12 } }, err) : null,
             ce("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8 } },

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { sbApi } from '../lib/supabase.js';
 import { S, Btn, Pill, Panel, Group, PageHeader, FilterMenu, FilterTag } from './ui.jsx';
+import SenderSignature from './SenderSignature.jsx';
 import { findDuplicateGroups, suggestKeeper, buildMergedContact } from '../lib/contactMerge.js';
 import { CONTACT_KINDS, CONTACT_TYPES, PERSON_ROLES, normType, typeInfo, personRoleLabel, contactPersons } from '../lib/contactTypes.js';
 const ce = React.createElement;
@@ -247,6 +248,12 @@ function ContactDetail(p){
 
   var persons=contactPersons(c);
   var linkSt={color:"var(--violet-dark)",textDecoration:"none"};
+  // Adresy, od których szukamy stopki w skrzynce: e-mail kontaktu + e-maile osób kontaktowych (maks. 3)
+  var sigEmails=[];
+  [c.email].concat(persons.map(function(x){return x.email;})).forEach(function(e){
+    e=String(e||"").trim().toLowerCase();
+    if(e&&sigEmails.indexOf(e)===-1&&sigEmails.length<3)sigEmails.push(e);
+  });
 
   function row(label,val){ return val?ce("div",{style:{display:"flex",gap:8,fontSize:13,marginBottom:4}},
     ce("span",{style:{color:"var(--t2)",minWidth:110,flexShrink:0}},label), ce("span",{style:{color:"var(--t1)",overflowWrap:"anywhere"}},val)):null; }
@@ -286,6 +293,14 @@ function ContactDetail(p){
             x.email&&x.phone?"  ·  ":null,
             x.phone?ce("a",{href:"tel:"+x.phone.replace(/\s/g,""),style:linkSt},x.phone):null));
       })):null,
+
+    sigEmails.map(function(e,i){
+      return ce(SenderSignature,{key:e,email:e,who:sigEmails.length>1?(i===0&&c.email?c.name||e:e):null,
+        contact:(i===0&&c.email)?c:null,
+        onApply:(i===0&&c.email)?function(patch){
+          return sbApi.updateContact(c.id,patch).then(function(rows){ p.onChanged&&p.onChanged((Array.isArray(rows)?rows[0]:rows)||Object.assign({},c,patch)); });
+        }:null});
+    }),
 
     ce("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}},
       sumBox("Obrót (faktury sprzedaż)", fmtPLN(turnover), "var(--violet-dark)", "var(--violet-l)"),
@@ -531,6 +546,7 @@ export function ScreenContacts(p){
     merging&&ce(ModalMerge,{contacts:contacts,onClose:function(){setMerging(false);},onMerged:load}),
     editing!==null&&ce(ModalContact,{contact:editing,onClose:function(){setEditing(null);},onSave:afterSave}),
     detail!==null&&ce(ContactDetail,{contact:detail,onClose:function(){setDetail(null);},
+      onChanged:function(row){setDetail(row);load();},
       onEdit:function(c){setDetail(null);setEditing(c);},
       onDelete:function(c){setConfirmDel(c);}}),
     confirmDel!==null&&ce(Overlay,{z:1100,maxWidth:400,onClose:function(){setConfirmDel(null);}},
