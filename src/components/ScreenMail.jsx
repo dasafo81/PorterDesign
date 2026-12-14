@@ -8,6 +8,7 @@ import { guessMailServers } from '../lib/imapApi.js';
 import { fillTemplate, RichTextEditor } from './MailShared.jsx';
 import { RecipientInput, parseRecipientList } from './RecipientInput.jsx';
 import { Btn } from './ui.jsx';
+import ModalSender from './ModalSender.jsx';
 import { buildZip, base64ToBytes, safeFileName } from '../lib/zip.js';
 import { SYSTEM_TEMPLATES, TEMPLATE_USAGE, HIDDEN_IN_COMPOSE, stripClosingGreeting, fallbackComposeTemplates } from '../lib/mailTemplates.js';
 const ce = React.createElement;
@@ -1050,6 +1051,7 @@ function MailPreview(p){
   var us=React.useState, ue=React.useEffect;
   var sm=us(false),showMove=sm[0],setShowMove=sm[1];
   var sfm2=us(false),showFlags=sfm2[0],setShowFlags=sfm2[1];   // menu "Oznacz jako"
+  var ssc=us(null),senderCard=ssc[0],setSenderCard=ssc[1];     // karta nadawcy (klik w inicjały)
   // Cache body per messageId — żeby przy ponownym kliknięciu nie pobierać znowu
   var sb=us({}),bodies=sb[0],setBodies=sb[1];
   var sl=us({}),loadingBody=sl[0],setLoadingBody=sl[1];
@@ -1543,6 +1545,8 @@ function MailPreview(p){
   var narrow=typeof window!=="undefined"&&window.innerWidth<720;
   return ce("div",{style:narrow?{display:"block",height:"100%",overflowY:"auto",WebkitOverflowScrolling:"touch",overscrollBehaviorY:"contain"}:{display:"flex",flexDirection:"column",height:"100%"}},
     lbNode,
+    senderCard?ce(ModalSender,{name:senderCard.name,email:senderCard.email,contacts:p.contacts||[],
+      onAdded:function(row){if(p.onContactAdded)p.onContactAdded(row);},onClose:function(){setSenderCard(null);}}):null,
     ce("div",{style:{padding:narrow?"6px 12px 10px":"16px 20px 14px",borderBottom:"1px solid var(--bd2)",flexShrink:0}},
       ce("div",{style:{fontWeight:700,fontSize:narrow?15:16,color:"var(--t1)",marginBottom:narrow?8:10,lineHeight:1.3,display:"flex",alignItems:"center",gap:8}},
         head.subject,
@@ -1635,7 +1639,9 @@ function MailPreview(p){
           ce("div",{onClick:function(){toggleExpand(m.id);},
             style:{padding:narrow?"10px 12px 8px":"14px 20px 10px",cursor:"pointer",display:"flex",gap:10,alignItems:"flex-start",
               background:isExp?"transparent":"var(--bg2)"}},
-            ce(Avatar,{size:32,bg:sentByMe?"#a0956e":"#c8a96a",label:initials(per.name)}),
+            ce("div",{title:"Poka\u017c kart\u0119 kontaktu",style:{cursor:"pointer",flexShrink:0,borderRadius:"50%"},
+              onClick:function(e){e.stopPropagation();if(per.addr)setSenderCard({name:per.name,email:per.addr});}},
+              ce(Avatar,{size:32,bg:sentByMe?"#a0956e":"#c8a96a",label:initials(per.name)})),
             ce("div",{style:{flex:1,minWidth:0}},
               ce("div",{style:{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:10,marginBottom:2}},
                 ce("div",{style:{fontSize:13,fontWeight:600,color:"var(--t1)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},
@@ -3878,7 +3884,7 @@ export function ScreenMail(p){
       ),
       ce("div",{style:isMobile?{width:"100%",display:mobileShowingThread?"flex":"none",flexDirection:"column",minWidth:0,overflow:"hidden"}:{flex:1,minWidth:0,overflow:"hidden"}},
         isMobile?ce("button",{onClick:function(){setSelThread(null);},style:{flexShrink:0,alignSelf:"flex-start",margin:"0 0 8px",padding:"6px 12px",borderRadius:8,border:"1px solid var(--bd2)",background:"var(--bg)",color:"var(--t2)",fontSize:12,cursor:"pointer"}},"\u2039 Wr\u00f3\u0107 do listy"):null,
-        ce(MailPreview,{thread:selThread,accessToken:accessToken,onTokenRefresh:function(tok){setAccessToken(tok);},onCalendar:function(){if(selThread&&selThread.head)setCalMail(selThread.head);},
+        ce(MailPreview,{thread:selThread,accessToken:accessToken,contacts:contacts,onContactAdded:function(row){setContacts(function(prev){return (prev||[]).concat([row]);});},onTokenRefresh:function(tok){setAccessToken(tok);},onCalendar:function(){if(selThread&&selThread.head)setCalMail(selThread.head);},
           flags:mailFlags,onToggleFlag:toggleFlag,
           onReply:function(head,bodyCache){
             setReplyConv(head.conversationId||null);
