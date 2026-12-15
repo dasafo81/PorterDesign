@@ -1,6 +1,6 @@
 # Wizualizacje — plan modułu
 
-Status: **planowanie** (nic jeszcze nie zaimplementowane).
+Status: **prototyp renderu gotowy** (`src/lib/viz/`), reszta (dane, ekran w aplikacji) jeszcze nie.
 Decyzja właściciela: **mockup na zdjęciu okna klienta, z teksturą tkaniny z katalogu**.
 
 ## Cel
@@ -92,3 +92,22 @@ Składane z `ui.jsx` zgodnie z `docs/STYLE_GUIDE.md` (`PageHeader`, `Panel`, `Fi
 2. Czy wizualizacja ma trafiać do oferty PDF i maila od razu (Etap 2), czy później?
 3. Czy dla wbudowanego katalogu (`FABRICS`) ma być jedna wspólna biblioteka tekstur dla wszystkich
    tenantów, czy każdy wgrywa własne?
+
+## Prototyp renderu (zrobiony)
+- `src/lib/viz/homography.js`, `src/lib/viz/render.js` — silnik na surowych pikselach RGBA (przeglądarka i Node).
+  Perspektywa z 4 narożników okna, nieregularne fałdy, skala tekstury w cm, mipmapy, cień na ścianie,
+  karnisz, rozsunięcie (ta sama tkanina na mniejszej szerokości = gęstsze fałdy), firana z przezroczystością,
+  dopasowanie jasności do ściany wokół okna. Zdjęcie wejściowe nie jest modyfikowane.
+- `scripts/test_viz.mjs` (w `npm test`) — homografia, determinizm, rozsunięcie, firana, tekstura, jasność.
+- `scripts/viz_demo/index.html` — **interaktywna wersja do wypróbowania** (tylko dev: `npm run dev`, potem
+  `/scripts/viz_demo/index.html`): wgraj własne zdjęcie okna i próbkę tkaniny, przeciągaj narożniki, suwaki.
+  Render ~75 ms przy 1000 px.
+- `scripts/viz_fixtures.mjs`, `scripts/viz_proto.mjs` — syntetyczny pokój i tekstury do testów, render do PNG.
+
+### Znane ograniczenia prototypu (do dopracowania w Etapie 1)
+- Fałdy to model proceduralny (sinus + szum), nie symulacja tkaniny — wygląda dobrze dla fali/zasłon prostych,
+  nie odda ciężkich draperii ani zebrań na posadzce.
+- Brak zasłaniania przez meble/parapet (maska „przed zasłoną”) — przydatna w edytorze jako pędzel.
+- Górna krawędź to prosty pas pod karniszem; brak wariantów zawieszenia (taśma, kółka, przelotki).
+- Jedna płaszczyzna: okna w głębokiej wnęce będą wymagały osobnej korekty.
+- Tekstury testowe są syntetyczne — prawdziwe próbki mogą wymagać korekty skali i balansu bieli.
