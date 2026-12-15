@@ -1373,6 +1373,16 @@ export function ModalDeal(p){
     }).finally(function(){setAdvBusy(false);});
   }
 
+  // Mail z opinią / instrukcją prania wysłany → ptaszek zapisujemy w bazie od razu. Wcześniej zmieniał się
+  // tylko stan karty i znikał, jeśli karta została zamknięta bez „Zapisz zmiany”.
+  function markFlagSent(field,setter){
+    setter(true);
+    var patch={updated_at:new Date().toISOString()};
+    patch[field]=true;
+    sbApi.updateDeal(d.id,patch).then(function(){if(p.onPatch)p.onPatch(patch);})
+      .catch(function(e){alert("Mail został wysłany, ale nie udało się zapisać znacznika wysyłki: "+e.message);});
+  }
+
   // Znacznik wysłania maila z fakturą zaliczkową (deals.advance_sent_at, migracja 0053)
   function markAdvanceSent(){
     var patch={advance_sent_at:new Date().toISOString(),updated_at:new Date().toISOString()};
@@ -1614,8 +1624,8 @@ export function ModalDeal(p){
           throw new Error(e.error&&e.error.message?e.error.message:"B\u0142\u0105d wysy\u0142ki ("+r.status+")");
         });
       }
-      if(mailKind==="opinia")setReviewSent(true);
-      else if(mailKind==="instrukcja")setWashingSent(true);
+      if(mailKind==="opinia")markFlagSent("review_sent",setReviewSent);
+      else if(mailKind==="instrukcja")markFlagSent("washing_sent",setWashingSent);
       else if(mailKind==="zaliczka")markAdvanceSent();
       else if(mailKind==="wplata_start")markPaymentStartSent(new Date().toISOString());
       else if(mailKind==="faktura"){if(billMailIdx===0)markAdvanceSent();markBillInvoiceSent(billMailInvId);}
