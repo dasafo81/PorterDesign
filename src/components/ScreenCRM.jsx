@@ -1375,12 +1375,17 @@ export function ModalDeal(p){
 
   // Mail z opinią / instrukcją prania wysłany → ptaszek zapisujemy w bazie od razu. Wcześniej zmieniał się
   // tylko stan karty i znikał, jeśli karta została zamknięta bez „Zapisz zmiany”.
-  function markFlagSent(field,setter){
-    setter(true);
+  // Używane też przez ręczne odhaczanie w sekcji „Obsługa posprzedażowa” (val = true/false).
+  function markFlagSent(field,setter,val){
+    if(val===undefined)val=true;
+    setter(val);
     var patch={updated_at:new Date().toISOString()};
-    patch[field]=true;
+    patch[field]=!!val;
     sbApi.updateDeal(d.id,patch).then(function(){if(p.onPatch)p.onPatch(patch);})
-      .catch(function(e){alert("Mail został wysłany, ale nie udało się zapisać znacznika wysyłki: "+e.message);});
+      .catch(function(e){
+        setter(!val); // zapis się nie udał — cofamy ptaszek, żeby nie udawał zapisanego
+        alert("Nie udało się zapisać znacznika: "+e.message);
+      });
   }
 
   // Znacznik wysłania maila z fakturą zaliczkową (deals.advance_sent_at, migracja 0053)
@@ -2543,7 +2548,7 @@ export function ModalDeal(p){
 
         ce(SectionCard,{icon:"🌟",title:"Obsługa posprzedażowa",done:reviewSent&&invoiceSent&&washingSent},
           ce(CheckRow,{
-            checked:reviewSent,onChange:setReviewSent,label:"Wysłano prośbę o opinię",sublabel:"Google / Facebook / referencja",
+            checked:reviewSent,onChange:function(v){markFlagSent("review_sent",setReviewSent,v);},label:"Wysłano prośbę o opinię",sublabel:"Google / Facebook / referencja",
             action:cl?ce("button",{
               onClick:function(ev){ev.stopPropagation();openMailTplModal("opinia");},
               title:"Wyślij prośbę o opinię mailem",
@@ -2551,14 +2556,14 @@ export function ModalDeal(p){
             },"✉ Wyślij"):null
           }),
           ce(CheckRow,{
-            checked:washingSent,onChange:setWashingSent,label:"Wysłano instrukcję prania",sublabel:"Pielęgnacja i konserwacja tkanin",
+            checked:washingSent,onChange:function(v){markFlagSent("washing_sent",setWashingSent,v);},label:"Wysłano instrukcję prania",sublabel:"Pielęgnacja i konserwacja tkanin",
             action:cl?ce("button",{
               onClick:function(ev){ev.stopPropagation();openMailTplModal("instrukcja");},
               title:"Wyślij instrukcję prania i czyszczenia mailem",
               style:{flexShrink:0,padding:"6px 10px",borderRadius:8,border:"1px solid var(--violet, #7c3aed)",background:"var(--bg)",color:"var(--violet, #7c3aed)",cursor:"pointer",fontSize:11,fontWeight:600}
             },"✉ Wyślij"):null
           }),
-          ce(CheckRow,{checked:invoiceSent,onChange:setInvoiceSent,label:"Wysłano fakturę (FV)",sublabel:"Dokument księgowy do klienta"})
+          ce(CheckRow,{checked:invoiceSent,onChange:function(v){markFlagSent("invoice_sent",setInvoiceSent,v);},label:"Wysłano fakturę (FV)",sublabel:"Dokument księgowy do klienta"})
         ),
 
         ce("div",{style:{marginBottom:12,breakInside:"avoid",WebkitColumnBreakInside:"avoid"}},
