@@ -141,9 +141,11 @@ function upsertDealEventNow(ctx, o) {
       var curEnd = ev.end && ev.end.dateTime;
       // forceDur: termin ustawiony świadomie w oknie nowego wydarzenia — czas trwania też ma się zgodzić
       var sameEnd = !o.forceDur || (curEnd && Math.abs(new Date(curEnd) - (o.start.getTime() + o.durMin * 60000)) < 60000);
-      if (cur && Math.abs(new Date(cur) - o.start) < 60000 && sameEnd) return ev;
+      // forceDesc: opis wpisany świadomie w oknie „Dodaj do kalendarza” (uwaga) — nadpisuje opis istniejącego wpisu
+      var descBody = (o.forceDesc && o.description && (ev.description || "") !== o.description) ? { description: o.description } : null;
+      if (cur && Math.abs(new Date(cur) - o.start) < 60000 && sameEnd) return descBody ? patch(ev.id, descBody) : ev;
       var len = (!o.forceDur && cur && curEnd) ? (new Date(curEnd) - new Date(cur)) : o.durMin * 60000;
-      return patch(ev.id, { start: tzTime(o.start), end: tzTime(new Date(o.start.getTime() + len)) });
+      return patch(ev.id, Object.assign({ start: tzTime(o.start), end: tzTime(new Date(o.start.getTime() + len)) }, descBody || {}));
     }
     return findLegacy().then(function (legacy) {
       if (legacy) return patch(legacy.id, { extendedProperties: { "private": { pdKey: o.key } } });
@@ -301,7 +303,8 @@ export function installerNameFor(deal, field) {
 // Wysyła jeden termin deala do kalendarza głównego oraz (gdy ustawiony) kalendarza montażysty.
 // opts (opcjonalne, z okna „Nowe zdarzenie”): { targets: [calId…] — własna lista kalendarzy zamiast
 // głównego + montażysty, summary — własny tytuł, note — dopisek do opisu, noMontazLink — bez linku
-// „Do montażu”, forceDur — dopasuj też godzinę końca istniejącego wydarzenia }
+// „Do montażu”, forceDur — dopasuj też godzinę końca istniejącego wydarzenia, durMin — czas trwania
+// w minutach (z okna „Dodaj do kalendarza”), forceDesc — nadpisz opis istniejącego wpisu (uwaga) }
 export function syncDealDateToGcal(ctx, deal, client, field, calList, opts) {
   opts = opts || {};
   var start = dealStartDate(deal[field]);
@@ -337,8 +340,9 @@ export function syncDealDateToGcal(ctx, deal, client, field, calList, opts) {
       description: parts.join("\n"),
       location: addr,
       start: start,
-      durMin: defaultDurMin(field, deal),
+      durMin: opts.durMin > 0 ? opts.durMin : defaultDurMin(field, deal),
       forceDur: !!opts.forceDur,
+      forceDesc: !!opts.forceDesc,
       clientName: client && client.name
     };
     // Po kolei (nie naraz) — mniejsze ryzyko limitu zapytań Google

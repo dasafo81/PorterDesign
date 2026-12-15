@@ -1649,8 +1649,10 @@ export function ModalDeal(p){
       var snapD={installer_name:installerName,installer_name2:installerName2,installer_calendar_id:installerCalId,installer_calendar_id2:installerCalId2};
       var iid=installerCalendarId(snapD,dateField,calList);
       if(iid)return iid;
-      // Pomiar i inne terminy: jak dotąd, dopasowanie po nazwie pierwszego montażysty
-      if(!dateField||(dateField!=="delivery_date"&&dateField!=="delivery_date2")){
+      // Terminy deala inne niż montaż (np. Pomiar) idą do kalendarza głównego — tak samo jak w automatycznej
+      // synchronizacji terminów (gcalDealSync). Wcześniej okno wrzucało Pomiar do kalendarza montażysty,
+      // a synchronizacja dokładała drugi wpis w głównym (duplikat bez uwagi).
+      if(!dateField){
         if(installerName){
           var matched=calList.find(function(c){return c.summary&&c.summary.toLowerCase().indexOf(installerName.toLowerCase())>=0;});
           if(matched)return matched.id;
@@ -1707,6 +1709,33 @@ export function ModalDeal(p){
         if(!r.ok)return r.text().then(function(t){throw new Error(t);});
         return r.json();
       });
+    }
+    var toMinD=function(t){var a=String(t||"").split(":");return parseInt(a[0],10)*60+parseInt(a[1]||"0",10);};
+    var parsedKey=dft.pdKey?parseDealKey(dft.pdKey):null;
+    // Termin deala: ta sama ścieżka co automatyczna synchronizacja (upsert po pdKey) — wydarzenie jest
+    // tworzone albo uzupełniane, nigdy dublowane, a uwaga trafia do opisu także istniejącego wpisu.
+    if(parsedKey&&DEAL_DATE_FIELDS.indexOf(parsedKey.field)>=0){
+      var snap=Object.assign({},d,{
+        installer_name:installerName||null,installer_name2:installerName2||null,
+        installer_calendar_id:installerCalId||null,installer_calendar_id2:installerCalId2||null,
+        install_label2:installLabel2||null
+      });
+      snap[parsedKey.field]=dft.date+"T"+dft.timeFrom;
+      var gctx={montazLink:function(dl,cli){return montazLinkOrNull(cli,dl.id);},token:gcalToken,getFresh:function(){return gcalGetToken().then(function(t){setGcalToken(t);return t;});}};
+      syncDealDateToGcal(gctx,snap,clData,parsedKey.field,calList,{
+        targets:targets,note:dft.note||"",forceDur:true,forceDesc:!!dft.note,
+        durMin:Math.max(toMinD(dft.timeTo)-toMinD(dft.timeFrom),15),
+        noMontazLink:dft.withMontaz===false
+      }).then(function(){
+        var dtStr0=dft.date+"T"+dft.timeFrom;
+        if(dft.onSave)dft.onSave(dtStr0,Math.max(toMinD(dft.timeTo)-toMinD(dft.timeFrom),0));
+        setGcalDraft(null);
+        alert("Dodano do kalendarza! ✅"+(targets.length>1?" ("+targets.length+" kalendarze)":""));
+      }).catch(function(e){
+        setGcalDraft(function(x){return Object.assign({},x,{saving:false});});
+        alert("Błąd GCal: "+e.message);
+      });
+      return;
     }
     // Link do listy „Do montażu” dla montażysty (migracja 0075) — gdy się nie uda, wydarzenie i tak powstaje
     var linkP=(dft.withMontaz&&clData)?montazLinkOrNull(clData,d.id):Promise.resolve(null);
