@@ -102,6 +102,9 @@ Składane z `ui.jsx` zgodnie z `docs/STYLE_GUIDE.md` (`PageHeader`, `Panel`, `Fi
 - `scripts/viz_demo/index.html` — **interaktywna wersja do wypróbowania** (tylko dev: `npm run dev`, potem
   `/scripts/viz_demo/index.html`): wgraj własne zdjęcie okna i próbkę tkaniny, przeciągaj narożniki, suwaki.
   Render ~75 ms przy 1000 px.
+- `src/lib/viz/texture.js` — obróbka wgranego zdjęcia próbki: wycinek środka, wyrównanie oświetlenia,
+  płynne łączenie brzegów (kafelek bez szwu), obrót 90°. Wniosek z pierwszego testu na prawdziwym zdjęciu:
+  zdjęcie próbki NIE kafelkuje się samo, a ramka okna musi mieć proporcje okna, inaczej tkanina jest rozciągnięta.
 - `scripts/viz_fixtures.mjs`, `scripts/viz_proto.mjs` — syntetyczny pokój i tekstury do testów, render do PNG.
 
 ### Znane ograniczenia prototypu (do dopracowania w Etapie 1)

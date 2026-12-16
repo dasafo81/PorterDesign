@@ -53,3 +53,22 @@ var dark = renderVisualization(bg, Object.assign({}, base, { layers: [curtain], 
 assert.ok(lum(px(dark, cx, cy)) < lum(px(a, cx, cy)) * 0.7, "brightness przyciemnia");
 
 console.log("test_viz: OK");
+
+// ── przygotowanie próbki: kafelek bez szwu ──────────────────────────────────
+import { prepareTexture, cropCenterSquare, makeSeamless, rotate90 } from "../src/lib/viz/texture.js";
+var ramp = { w: 120, h: 80, data: new Uint8ClampedArray(120 * 80 * 4) }; // gradient lewa->prawa: nie kafelkuje się
+for (var yy = 0; yy < 80; yy++) for (var xx = 0; xx < 120; xx++) { var ii = (yy * 120 + xx) * 4; ramp.data[ii] = ramp.data[ii + 1] = ramp.data[ii + 2] = xx * 2; ramp.data[ii + 3] = 255; }
+var sq = cropCenterSquare(ramp, 0.8, 64);
+assert.equal(sq.w, 64); assert.equal(sq.h, 64);
+function edgeJump(t) { var s = 0; for (var y = 0; y < t.h; y++) s += Math.abs(t.data[(y * t.w) * 4] - t.data[(y * t.w + t.w - 1) * 4]); return s / t.h; }
+var seam = makeSeamless(sq);
+assert.ok(edgeJump(sq) > 60, "surowa próbka ma szew");
+assert.ok(edgeJump(seam) < 10, "po obróbce szew zanika (" + edgeJump(seam).toFixed(1) + ")");
+var rot = rotate90({ w: 4, h: 2, data: new Uint8ClampedArray(32).fill(255) });
+assert.equal(rot.w, 2); assert.equal(rot.h, 4);
+assert.equal(prepareTexture(ramp, { size: 32 }).w, 32);
+console.log("test_viz texture: OK");
+import { flattenLighting } from "../src/lib/viz/texture.js";
+var fl = flattenLighting(sq);
+assert.ok(Math.abs(fl.data[(32 * 64) * 4] - fl.data[(32 * 64 + 63) * 4]) < 25, "wyrównanie oświetlenia usuwa gradient");
+console.log("test_viz flatten: OK");

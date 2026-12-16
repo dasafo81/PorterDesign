@@ -222,8 +222,8 @@ function renderLayer(out, ctx, layer, layerIdx) {
         var a = clamp(dEdge * px + 0.5, 0, 1);
         if (a <= 0) continue;
 
-        var t = xl * pn.fabW + 2.2 * amp * z;            // współrzędna wzdłuż tkaniny (cm)
-        var fv = (v + rail) + 0.6 * amp * Math.cos(phi);
+        var t = xl * pn.fabW + 0.7 * amp * z;            // współrzędna wzdłuż tkaniny (cm)
+        var fv = (v + rail) + 0.2 * amp * Math.cos(phi);
         sampleTex(level, t / tileCm, fv / (tileCm * texAspect), tc);
 
         var k = shade * ao * occ * gain;
