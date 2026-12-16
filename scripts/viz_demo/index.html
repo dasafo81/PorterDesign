@@ -16,7 +16,7 @@
 <div id="stage"><canvas id="cv"></canvas></div>
 <div id="panel">
  <h1>Prototyp renderu zasłon</h1>
- <p class="hint">Przeciągnij 4 narożniki okna na zdjęciu. Dane testowe są syntetyczne — wgraj własne zdjęcie i próbkę tkaniny.</p>
+ <p class="hint">Przeciągnij 4 narożniki tak, by ramka obejmowała całą zasłonę: od karnisza po dolną krawędź. Wpisz jej prawdziwe wymiary w cm. Dane testowe są syntetyczne — wgraj własne zdjęcie i próbkę tkaniny.</p>
  <label>Zdjęcie okna</label><input type="file" id="photo" accept="image/*">
  <label>Tekstura tkaniny (zdjęcie próbki)</label><input type="file" id="tex" accept="image/*">
  <div id="texopts" style="display:none">
@@ -26,11 +26,12 @@
  </div>
  <label>Wbudowana tkanina</label>
  <select id="fab"><option value="len">Len beżowy</option><option value="pasy">Pasy granat/ecru</option><option value="welur">Welur butelkowy</option><option value="woal">Woal biały</option></select>
+ <label>Co oznacza ramka</label><select id="mode"><option value="area">Obszar zasłony (od karnisza do dołu)</option><option value="window">Samo okno (zasłona wystaje poza nie)</option></select>
  <label>Rodzaj</label><select id="kind"><option value="curtain">Zasłona</option><option value="sheer">Firana</option></select>
  <button id="center" style="margin-top:6px;background:#e6e1ff;color:#3b2bb3">Wyśrodkuj ramkę okna</button>
  <div id="warn" style="font-size:12px;color:#b45309;margin-top:6px"></div>
- <div class="row"><div><label>Okno szer. cm</label><input type="number" id="wcm" value="140"></div><div><label>wys. cm</label><input type="number" id="hcm" value="150"></div></div>
- <div class="row"><div><label>Próbka cm</label><input type="number" id="tile" value="40"></div><div><label>Hem pod oknem</label><input type="number" id="hem" value="90"></div></div>
+ <div class="row"><div><label id="l_w">Szerokość cm</label><input type="number" id="wcm" value="140"></div><div><label id="l_h">Wysokość cm</label><input type="number" id="hcm" value="150"></div></div>
+ <div class="row"><div><label>Próbka cm</label><input type="number" id="tile" value="40"></div><div><label>Dół pod oknem cm</label><input type="number" id="hem" value="90"></div></div>
  <label>Krotność marszczenia: <span id="v_full">2.0</span></label><input type="range" id="full" min="1.3" max="3" step="0.1" value="2">
  <label>Zasunięcie: <span id="v_cover">100</span>%</label><input type="range" id="cover" min="15" max="100" value="100">
  <label>Przezroczystość firany: <span id="v_op">55</span>%</label><input type="range" id="op" min="15" max="95" value="55">
@@ -71,8 +72,9 @@ function toImg(file, max) { return new Promise(function (res) {
 function cfg() {
   var full = +$("full").value, cover = +$("cover").value / 100;
   return { quad: quad, widthCm: +$("wcm").value, heightCm: +$("hcm").value,
-    layers: [{ kind: $("kind").value, texture: texture, tileCm: +$("tile").value, fullness: full, cover: cover,
-      panels: +$("pan").value, hemBelowCm: +$("hem").value, opacity: +$("op").value / 100 }],
+    layers: [Object.assign({ kind: $("kind").value, texture: texture, tileCm: +$("tile").value, fullness: full, cover: cover,
+      panels: +$("pan").value, opacity: +$("op").value / 100 },
+      $("mode").value === "area" ? { overhangCm: 0, railAboveCm: 1.5, hemBelowCm: 0 } : { hemBelowCm: +$("hem").value })],
     tweaks: { brightness: +$("br").value / 100, warmth: +$("wm").value / 5 } };
 }
 function draw() {
@@ -89,6 +91,8 @@ function draw() {
 function sched() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
 ["full", "cover", "op", "br", "wm"].forEach(function (id) { $(id).oninput = function () { $("v_" + ({ full: "full", cover: "cover", op: "op", br: "br", wm: "wm" })[id]).textContent = $(id).value; sched(); }; });
 ["kind", "wcm", "hcm", "tile", "hem", "pan"].forEach(function (id) { $(id).oninput = sched; });
+function modeUi() { var a = $("mode").value === "area"; $("hem").disabled = a; $("hem").style.opacity = a ? 0.4 : 1; $("l_w").textContent = a ? "Szerokość zasłony cm" : "Szerokość okna cm"; $("l_h").textContent = a ? "Wysokość zasłony cm" : "Wysokość okna cm"; }
+$("mode").onchange = function () { modeUi(); sched(); }; modeUi();
 $("fab").onchange = function () { rawTex = null; $("texopts").style.display = "none"; texture = makeTexture($("fab").value); $("kind").value = $("fab").value === "woal" ? "sheer" : "curtain"; sched(); };
 $("photo").onchange = async function (e) { if (e.target.files[0]) { bg = await toImg(e.target.files[0], 1200);
   quad = defaultQuad(); sched(); } };

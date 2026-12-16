@@ -112,5 +112,6 @@ Składane z `ui.jsx` zgodnie z `docs/STYLE_GUIDE.md` (`PageHeader`, `Panel`, `Fi
   nie odda ciężkich draperii ani zebrań na posadzce.
 - Brak zasłaniania przez meble/parapet (maska „przed zasłoną”) — przydatna w edytorze jako pędzel.
 - Górna krawędź to prosty pas pod karniszem; brak wariantów zawieszenia (taśma, kółka, przelotki).
+- Ramka w demie domyślnie oznacza **obszar zasłony** (od karnisza do dołu) — prościej niż „okno + nadwieszenia”; tryb „samo okno” zostaje opcją.
 - Jedna płaszczyzna: okna w głębokiej wnęce będą wymagały osobnej korekty.
 - Tekstury testowe są syntetyczne — prawdziwe próbki mogą wymagać korekty skali i balansu bieli.

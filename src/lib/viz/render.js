@@ -123,7 +123,8 @@ function makePanels(layer, W, ov, full) {
   // szerokość tkaniny jest stała (liczona dla zasłony zasuniętej) — po rozsunięciu
   // ta sama tkanina układa się na mniejszej szerokości, więc fałdy są gęstsze i głębsze
   var fw = (total / 2) * full;
-  return [{ u0: -ov, u1: -ov + pw, fabW: fw }, { u0: W + ov - pw, u1: W + ov, fabW: fw }];
+  var seam = cover > 0.98 ? 0.6 : 0; // zasunięte płaty lekko na siebie, bez prześwitu na środku
+  return [{ u0: -ov, u1: -ov + pw, fabW: fw, ovr: seam }, { u0: W + ov - pw, u1: W + ov, fabW: fw, ovr: 0 }];
 }
 
 // Profil fałdy: wysokość z(φ) i jej pochodna (do cieniowania).
@@ -218,7 +219,7 @@ function renderLayer(out, ctx, layer, layerIdx) {
         var occ = 1 - 0.22 * (1 - smooth(0, 0.14, drop)); // ciaśniej u karnisza
         // dolna krawędź podąża za fałdami
         var hem = hemV + 1.6 * z * amp;
-        var dEdge = Math.min(u - pn.u0, pn.u1 - u, hem - v, v + rail - 0.2);
+        var dEdge = Math.min(u - pn.u0, pn.u1 + (pn.ovr || 0) - u, hem - v, v + rail - 0.2);
         var a = clamp(dEdge * px + 0.5, 0, 1);
         if (a <= 0) continue;
 
