@@ -28,6 +28,8 @@
  <select id="fab"><option value="len">Len beżowy</option><option value="pasy">Pasy granat/ecru</option><option value="welur">Welur butelkowy</option><option value="woal">Woal biały</option></select>
  <label>Co oznacza ramka</label><select id="mode"><option value="area">Obszar zasłony (od karnisza do dołu)</option><option value="window">Samo okno (zasłona wystaje poza nie)</option></select>
  <label>Rodzaj</label><select id="kind"><option value="curtain">Zasłona</option><option value="sheer">Firana</option></select>
+ <div id="detmsg" style="font-size:12px;color:#3b2bb3;margin-top:4px"></div>
+ <button id="detect" style="margin-top:6px;background:#e6e1ff;color:#3b2bb3">Wykryj okno automatycznie</button>
  <button id="center" style="margin-top:6px;background:#e6e1ff;color:#3b2bb3">Wyśrodkuj ramkę okna</button>
  <div id="warn" style="font-size:12px;color:#b45309;margin-top:6px"></div>
  <div class="row"><div><label id="l_w">Szerokość cm</label><input type="number" id="wcm" value="140"></div><div><label id="l_h">Wysokość cm</label><input type="number" id="hcm" value="150"></div></div>
@@ -35,6 +37,7 @@
  <label>Krotność marszczenia: <span id="v_full">2.0</span></label><input type="range" id="full" min="1.3" max="3" step="0.1" value="2">
  <label>Zasunięcie: <span id="v_cover">100</span>%</label><input type="range" id="cover" min="15" max="100" value="100">
  <label>Przezroczystość firany: <span id="v_op">55</span>%</label><input type="range" id="op" min="15" max="95" value="55">
+ <label>Miękkość obrazu: <span id="v_soft">65</span>%</label><input type="range" id="soft" min="0" max="100" value="65">
  <label>Jasność: <span id="v_br">100</span>%</label><input type="range" id="br" min="50" max="140" value="100">
  <label>Ciepło: <span id="v_wm">0</span></label><input type="range" id="wm" min="-5" max="5" step="1" value="0">
  <label>Ilość płatów</label><select id="pan"><option value="2">2 (rozsuwane)</option><option value="1">1</option></select>
@@ -44,6 +47,7 @@
 import { renderVisualization } from "/src/lib/viz/render.js";
 import { makeRoomPhoto, makeTexture } from "/scripts/viz_fixtures.mjs";
 import { prepareTexture } from "/src/lib/viz/texture.js";
+import { detectWindowHeuristic } from "/src/lib/viz/detectWindow.js";
 var $ = function (id) { return document.getElementById(id); };
 var cv = $("cv"), ctx = cv.getContext("2d");
 var quad = [[560, 250], [1010, 285], [1000, 720], [565, 760]].map(function (p) { return [p[0] * 0.625, p[1] * 0.625]; });
@@ -74,8 +78,8 @@ function cfg() {
   return { quad: quad, widthCm: +$("wcm").value, heightCm: +$("hcm").value,
     layers: [Object.assign({ kind: $("kind").value, texture: texture, tileCm: +$("tile").value, fullness: full, cover: cover,
       panels: +$("pan").value, opacity: +$("op").value / 100 },
-      $("mode").value === "area" ? { overhangCm: 0, railAboveCm: 1.5, hemBelowCm: 0 } : { hemBelowCm: +$("hem").value })],
-    tweaks: { brightness: +$("br").value / 100, warmth: +$("wm").value / 5 } };
+      $("mode").value === "area" ? { overhangCm: 0, railAboveCm: 1.5, hemBelowCm: 0 } : { hemBelowCm: +$("hem").value, railAboveCm: 10, overhangCm: 15 })],
+    tweaks: { brightness: +$("br").value / 100, warmth: +$("wm").value / 5, softness: +$("soft").value / 100 } };
 }
 function draw() {
   pending = false;
@@ -89,13 +93,20 @@ function draw() {
   $("ms").textContent = Math.round(performance.now() - t0) + " ms, " + last.w + "×" + last.h;
 }
 function sched() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
-["full", "cover", "op", "br", "wm"].forEach(function (id) { $(id).oninput = function () { $("v_" + ({ full: "full", cover: "cover", op: "op", br: "br", wm: "wm" })[id]).textContent = $(id).value; sched(); }; });
+["full", "cover", "op", "br", "wm", "soft"].forEach(function (id) { $(id).oninput = function () { $("v_" + ({ full: "full", cover: "cover", op: "op", br: "br", wm: "wm", soft: "soft" })[id]).textContent = $(id).value; sched(); }; });
 ["kind", "wcm", "hcm", "tile", "hem", "pan"].forEach(function (id) { $(id).oninput = sched; });
 function modeUi() { var a = $("mode").value === "area"; $("hem").disabled = a; $("hem").style.opacity = a ? 0.4 : 1; $("l_w").textContent = a ? "Szerokość zasłony cm" : "Szerokość okna cm"; $("l_h").textContent = a ? "Wysokość zasłony cm" : "Wysokość okna cm"; }
 $("mode").onchange = function () { modeUi(); sched(); }; modeUi();
 $("fab").onchange = function () { rawTex = null; $("texopts").style.display = "none"; texture = makeTexture($("fab").value); $("kind").value = $("fab").value === "woal" ? "sheer" : "curtain"; sched(); };
 $("photo").onchange = async function (e) { if (e.target.files[0]) { bg = await toImg(e.target.files[0], 1200);
-  quad = defaultQuad(); sched(); } };
+  autoDetect(); } };
+function autoDetect() {
+  var t0 = performance.now(), r = detectWindowHeuristic(bg), ms = Math.round(performance.now() - t0);
+  if (r) { quad = r.quad; $("mode").value = "window"; modeUi(); $("detmsg").textContent = "Okno wykryte automatycznie (heurystyka jasnej szyby, pewność " + Math.round(r.confidence * 100) + "%, " + ms + " ms). Popraw narożniki, jeśli trzeba."; }
+  else { quad = defaultQuad(); $("mode").value = "area"; modeUi(); $("detmsg").textContent = "Nie udało się pewnie wykryć okna — ustaw ramkę ręcznie. (W aplikacji robi to AI przez /api/claude.)"; }
+  sched();
+}
+$("detect").onclick = autoDetect;
 $("center").onclick = function () { quad = defaultQuad(); sched(); };
 $("tex").onchange = async function (e) { if (e.target.files[0]) { rawTex = await toImg(e.target.files[0], 1024); $("texopts").style.display = "block"; rebuildTex(); sched(); } };
 ["seam", "rot"].forEach(function (id) { $(id).onchange = function () { rebuildTex(); sched(); }; });

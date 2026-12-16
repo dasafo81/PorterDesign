@@ -115,3 +115,18 @@ Składane z `ui.jsx` zgodnie z `docs/STYLE_GUIDE.md` (`PageHeader`, `Panel`, `Fi
 - Ramka w demie domyślnie oznacza **obszar zasłony** (od karnisza do dołu) — prościej niż „okno + nadwieszenia”; tryb „samo okno” zostaje opcją.
 - Jedna płaszczyzna: okna w głębokiej wnęce będą wymagały osobnej korekty.
 - Tekstury testowe są syntetyczne — prawdziwe próbki mogą wymagać korekty skali i balansu bieli.
+
+## Realizm v2 i automatyczne wykrywanie okna (zrobione)
+- `src/lib/viz/detectWindow.js`: **AI (Claude vision przez istniejące `/api/claude`)** jako tor główny — zwraca 4 narożniki okna
+  i linię podłogi (`floor_y`, z niej policzymy długość zasłony do podłogi zamiast zgadywać 90 cm); parser odpowiedzi
+  waliduje geometrię i jest pokryty testami z podstawionym `fetch`. **Nie testowane na żywo** (brak klucza w sandboxie) —
+  do sprawdzenia po podpięciu w aplikacji. Zapas bez sieci: heurystyka jasnej, prostokątnej szyby (działa w dzień,
+  przy braku pewności zwraca `null` zamiast zgadywać).
+- Render v2: światło i kolor ze zdjęcia (kierunek, temperatura barwowa), fałdy z ostrymi załamaniami i okrągłymi grzbietami,
+  drobne zmarszczki, nieregularny brzeg, ziarno i miękkość dopasowane do zdjęcia, połysk tkaniny, rozmyty prześwit przez firanę.
+- Błąd naprawiony: szczelina na styku płatów przy małej rozdzielczości (test regresji).
+
+### Nadal nie zrobione / granice podejścia
+- **Istniejące zasłony na zdjęciu nie znikają** — nowa zasłona musi je zakryć. Prawdziwe usuwanie wymaga inpaintingu (AI).
+- Brak zasłaniania przez meble (maska), brak odbić i prawdziwej symulacji tkaniny.
+- Fotorealizm „jak z aparatu” da dopiero tor hybrydowy: ten silnik jako szkic sterujący + model obrazu (decyzja czeka na test u użytkownika).

@@ -72,3 +72,47 @@ import { flattenLighting } from "../src/lib/viz/texture.js";
 var fl = flattenLighting(sq);
 assert.ok(Math.abs(fl.data[(32 * 64) * 4] - fl.data[(32 * 64 + 63) * 4]) < 25, "wyrównanie oświetlenia usuwa gradient");
 console.log("test_viz flatten: OK");
+
+// regresja: przy małej rozdzielczości (1 px/cm) na styku dwóch płatów nie może zostać jasny prześwit
+(function () {
+  var w = 273, h = 600, white = { w: w, h: h, data: new Uint8ClampedArray(w * h * 4).fill(255) };
+  var qq = [[63, 109], [204, 88], [198, 391], [88, 389]];
+  var r = renderVisualization(white, { quad: qq, widthCm: 140, heightCm: 150, tweaks: { softness: 0 },
+    layers: [{ kind: "curtain", texture: makeTexture("welur"), tileCm: 40, cover: 1, panels: 2, hemBelowCm: 90, railAboveCm: 10, overhangCm: 15 }] });
+  var gaps = 0;
+  for (var y = 150; y < 400; y++) for (var x = 90; x < 200; x++) if (r.data[(y * w + x) * 4] > 110) gaps++;
+  assert.equal(gaps, 0, "prześwit na styku płatów: " + gaps + " px");
+  console.log("test_viz seam: OK");
+})();
+
+// detekcja okna: parser odpowiedzi AI i walidacja geometrii
+import { parseDetectResponse, buildDetectPayload, detectWindowAI, orderQuad } from "../src/lib/viz/detectWindow.js";
+var okTxt = 'Oto wynik: {"found":true,"window":[[0.2,0.2],[0.6,0.22],[0.58,0.7],[0.21,0.68]],"floor_y":0.9,"has_curtains":true,"note":"okno"}';
+var pr = parseDetectResponse(okTxt, 1000, 800);
+assert.ok(pr && pr.source === "ai", "poprawna odpowiedź");
+assert.deepEqual(pr.quad[0].map(Math.round), [200, 160]);
+assert.equal(Math.round(pr.floorY), 720);
+// kolejność narożników nie ma znaczenia
+var shuffled = parseDetectResponse('{"found":true,"window":[[0.58,0.7],[0.2,0.2],[0.21,0.68],[0.6,0.22]]}', 1000, 800);
+assert.deepEqual(shuffled.quad[0].map(Math.round), [200, 160]);
+assert.equal(parseDetectResponse('{"found":false}', 1000, 800), null);
+assert.equal(parseDetectResponse("brak JSON", 1000, 800), null);
+assert.equal(parseDetectResponse('{"found":true,"window":[[0.1,0.1],[0.12,0.1],[0.12,0.12],[0.1,0.12]]}', 1000, 800), null, "zbyt małe okno");
+assert.equal(parseDetectResponse('{"found":true,"window":[[0,0],[1,0],[1,1],[0,1]]}', 1000, 800), null, "cały kadr to nie okno");
+assert.equal(parseDetectResponse('{"found":true,"window":[[0.2,0.2],[0.7,0.2],[0.3,0.35],[0.2,0.8]]}', 1000, 800), null, "wklęsły czworokąt");
+assert.equal(parseDetectResponse('{"found":true,"window":[[0.2,0.2],[0.6,0.22],[0.58,0.7],[0.21,0.68]],"floor_y":0.3}', 1000, 800).floorY, null, "podłoga nad oknem odrzucona");
+var pl = buildDetectPayload("QUJD");
+assert.equal(pl.messages[0].content[0].type, "image");
+assert.equal(pl.messages[0].content[0].source.data, "QUJD");
+var called = null;
+var viaAI = await detectWindowAI("QUJD", 1000, 800, async function () { return "tok"; }, async function (url, opts) {
+  called = { url: url, auth: opts.headers.Authorization };
+  return { ok: true, status: 200, json: async function () { return { content: [{ type: "text", text: okTxt }] }; } };
+});
+assert.equal(called.url, "/api/claude"); assert.equal(called.auth, "Bearer tok");
+assert.equal(viaAI.source, "ai");
+var failed = await detectWindowAI("QUJD", 1000, 800, async function () { return "t"; }, async function () {
+  return { ok: false, status: 429, json: async function () { return { error: { message: "Limit" } }; } };
+}).then(function () { return "no-error"; }, function (e) { return e.message; });
+assert.equal(failed, "Limit");
+console.log("test_viz detect: OK");
