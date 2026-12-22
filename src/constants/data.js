@@ -7556,8 +7556,17 @@ function persistOffer(client,number,kind,total,validUntil,notes,discount,visitFe
 // wysłana klientowi mailem nie trafiała do tabeli offers, więc w module Faktury lista
 // "Powiązana oferta" była pusta. Kwota = suma wierszy + montaż (jak w generate*PDFFromRows).
 // rows: wiersze wyceny uproszczonej (rd.total) albo szczegółowej (r.total).
+// Suma wierszy. Wiersze wyceny uproszczonej liczymy z pozycji: po ręcznej zmianie
+// ceny na ekranie podglądu pole rd.total zostaje ze starą kwotą.
+export function rowsTotal(rows){
+  return (rows||[]).reduce(function(a,r){
+    if(!r.windows)return a+(+r.total||0);
+    return a+r.windows.reduce(function(b,wd){return b+(wd.items||[]).reduce(function(c,it){return c+(+it.total||0);},0);},0);
+  },0);
+}
+
 export function persistOfferFromRows(client,kind,rows,montaz,validUntil,notes,discount,visitFee){
-  var offerTotal=(rows||[]).reduce(function(a,r){return a+(+r.total||0);},0);
+  var offerTotal=rowsTotal(rows);
   var montazParam=montaz||0;
   var montazModeV=montazParam.mode||"percent";
   var montazInputV=montazParam.mode?montazParam.value:montazParam;

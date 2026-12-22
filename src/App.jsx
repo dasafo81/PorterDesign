@@ -8,10 +8,11 @@ import {
   SEWING_HOUSES, buildFabricRows, buildHardwareRows, buildOfferDetailRows, buildSewingRows, calc,
   buildHardwarePDFHtmlFromRows, buildOfferPDFHtmlFromRows, HW_ROLETY_NOTES_DEFAULT, hardwareRoomLabel,
   formatPLN, generateHardwareOrderPDFFromRows, generateOfferPDF, generateOfferPDFFromRows,
-  getPanelsForProd, mg, openPDFWindow, roundTo10, persistOfferFromRows, offerExtraFields
+  getPanelsForProd, mg, openPDFWindow, roundTo10, persistOfferFromRows, offerExtraFields, rowsTotal, getPDFOfferNumber
 } from './constants/data.js';
 import {
-  buildFabricOrderHtmlFromRows, buildSimplifiedPDFHtmlFromRows, buildSimplifiedRows, spreadDiscountOnRows, generateClientEmail, generateFabricOrderPDFFromRows, generateSewingOrderPDF, generateSimplifiedPDFFromRows, htmlToPdfBase64
+  buildFabricOrderHtmlFromRows, buildSimplifiedPDFHtmlFromRows, buildSimplifiedRows, spreadDiscountOnRows, generateClientEmail, generateFabricOrderPDFFromRows, generateSewingOrderPDF, generateSimplifiedPDFFromRows, htmlToPdfBase64,
+  buildSimplifiedVariantsPDFHtml, mergeEditedRows, simplifiedVariantSelections
 } from './lib/pdf.js';
 import { RichTextEditor } from './components/MailShared.jsx';
 import { RecipientInput } from './components/RecipientInput.jsx';
@@ -23,7 +24,7 @@ import { ProdCard, Chip, Chips, Fld, Section, FabPicker, MAIL_TEMPLATES, fillTem
 import { ScreenCRM, CRMKalendarz, CRM_STAGES, ORDER_STEPS, dealTotal, OWU_URL, OWU_NAME } from './components/ScreenCRM.jsx';
 import { gcalWaitReady, gcalGetToken, gcalHasValidToken } from './lib/gcal.js';
 import { loadSystemTemplate, HIDDEN_IN_COMPOSE, stripClosingGreeting, SYSTEM_TEMPLATES, filterOfferFiles } from './lib/mailTemplates.js';
-import { S } from './components/ui.jsx';
+import { S, Btn as UiBtn } from './components/ui.jsx';
 import { isSupplierType } from './lib/contactTypes.js';
 import { InquiryMailPanel, InquiryCard } from './components/InquiryMailPanel.jsx';
 import { inquiryQuoteHtml, htmlToPlain, stripForwardHeader } from './lib/inquiryMail.js';
@@ -2999,6 +3000,52 @@ export function App(p){
         ce("span",null,label),
         ce("span",{style:{fontVariantNumeric:"tabular-nums"}},(minus?"\u2212":"")+val+" z\u0142"));
     };
+    // ── Oba (wszystkie) warianty w jednym PDF ──
+    var simplVariantSels=simplifiedVariantSelections(simplRoomGroups,simplSel);
+    var simplVariantNames=simplVariantSels.map(function(v){return v.label;});
+    var simplBothLabel=simplVariantSels.length>2?"wszystkie warianty":"oba warianty";
+    // Rabat z tego ekranu: domyślnie w każdym wariancie, można zawęzić do jednego.
+    var simplDiscScope=simplVariantNames.indexOf(simplDisc.scope)>=0?simplDisc.scope:"all";
+    function buildSimplVariants(){
+      var comm=(+commissionInput||0)/100;
+      return simplVariantSels.map(function(v){
+        var rows=mergeEditedRows(buildSimplifiedRows(curClient,computeSimplSelection(simplRoomGroups,v.sel),comm),simplEditableRows);
+        var sum=rowsTotal(rows);
+        var montazVal=montazMode==="amount"?roundTo10(+montazInput||0):roundTo10(sum*((+montazInput||0)/100));
+        var montazP=montazMode==="amount"?{mode:"amount",value:+montazInput||0}:{mode:"percent",value:(+montazInput||0)/100};
+        var discount=(simplDiscScope==="all"||simplDiscScope===v.label)?calcSimplDiscount(sum+montazVal):0;
+        if(simplDisc.hide&&discount>0){
+          rows=spreadDiscountOnRows(rows,discount);
+          montazP={mode:"amount",value:montazVal};
+          discount=0;
+        }
+        var visitFee=(visitFeeEnabled&&(+visitFeeInput)>0)?roundTo10(+visitFeeInput):0;
+        return {label:v.label,rows:rows,montaz:montazP,discount:discount,visitFee:visitFee};
+      }).filter(function(v){return rowsTotal(v.rows)>0;});
+    }
+    function buildSimplVariantsDoc(){
+      var variants=buildSimplVariants();
+      if(variants.length<2){alert("Tylko jeden wariant ma wycenione pozycje — nie ma czego łączyć.");return null;}
+      var vu=null;
+      if(simplValidUntil){var d=new Date(simplValidUntil+"T00:00:00");if(!isNaN(d))vu=d;}
+      return {variants:variants,validUntil:vu,html:buildSimplifiedVariantsPDFHtml(curClient,variants,vu)};
+    }
+    function doSimplPreviewBoth(){
+      var doc=buildSimplVariantsDoc();
+      if(doc)openPDFWindow(doc.html,(curClient.name||"")+" - Oferta "+getPDFOfferNumber(curClient));
+    }
+    function doSimplMailBoth(){
+      var doc=buildSimplVariantsDoc();
+      if(!doc)return;
+      mailDoc(doc.html,"Oferta - "+(curClient.name||"klient")+".pdf",{template:"wstepna",onSent:function(){
+        // Każdy wariant to osobny wpis w historii ofert — przy fakturze wybiera się właściwy.
+        doc.variants.forEach(function(v){
+          persistOfferFromRows(curClient,"uproszczona",v.rows,v.montaz,doc.validUntil,"Wariant "+v.label,v.discount,v.visitFee);
+        });
+        markQuoteSent("uproszczona");
+      }});
+    }
+
     function resetSimplPreviewFromSource(){
       if(!window.confirm("Wypełnić wiersze od nowa z aktualnej wyceny (wg bieżących wariantów)?\n\nNadpisze to zmiany etykiet i cen wprowadzone na tym ekranie."))return;
       var freshGroups=buildSimplifiedGroups(curClient);
@@ -3120,11 +3167,26 @@ export function App(p){
         ce("input",{type:"date",value:simplValidUntil,onChange:function(ev){setSimplValidUntil(ev.target.value);},title:"Puste = 30 dni od dziś",style:{padding:"8px 12px",borderRadius:8,border:"1px solid var(--bd2)",fontSize:13,color:"var(--t1)",background:"var(--bg)",fontFamily:"inherit"}})
       ),
       ce("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
-        Btn("\u2190 Wstecz",function(){setScreen("sum");},false),
-        ce("button",{onClick:resetSimplPreviewFromSource,style:{padding:"14px 16px",borderRadius:12,border:"1.5px solid var(--bd2)",background:"transparent",color:"var(--t3)",fontSize:13,fontWeight:600,cursor:"pointer",letterSpacing:"0.03em",minHeight:52}},"\uD83D\uDD04 Wype\u0142nij od nowa"),
-        ce("button",{onClick:doSimplGenerate,style:{padding:"14px 20px",borderRadius:12,border:"none",background:"#c8956c",color:"#fff",fontSize:14,fontWeight:600,cursor:"pointer",letterSpacing:"0.03em",minHeight:52}},"\uD83D\uDC41\uFE0F Podgl\u0105d PDF"),
-        ce("button",{onClick:doSimplMail,style:{padding:"14px 20px",borderRadius:12,border:"1.5px solid var(--bd2)",background:"transparent",color:"var(--t1)",fontSize:14,fontWeight:600,cursor:"pointer",letterSpacing:"0.03em",minHeight:52}},"\u2709\uFE0F Wy\u015blij mailem")
-      )
+        ce(UiBtn,{variant:"secondary",onClick:function(){setScreen("sum");},style:{minHeight:52}},"\u2190 Wstecz"),
+        ce(UiBtn,{variant:"ghost",onClick:resetSimplPreviewFromSource,icon:"\uD83D\uDD04",style:{minHeight:52}},"Wype\u0142nij od nowa"),
+        ce(UiBtn,{variant:"primary",onClick:doSimplGenerate,icon:"\uD83D\uDC41\uFE0F",style:{minHeight:52}},"Podgl\u0105d PDF"),
+        ce(UiBtn,{variant:"secondary",onClick:doSimplMail,icon:"\u2709\uFE0F",style:{minHeight:52}},"Wy\u015blij mailem")
+      ),
+      simplVariantSels.length?ce("div",{style:Object.assign({},S.card,{marginTop:16})},
+        ce("div",{style:S.label},"Warianty "+simplVariantNames.join(" + ")+" w jednym PDF"),
+        ce("div",{style:{fontSize:12,color:"var(--t2)",lineHeight:1.5,marginBottom:10}},"Ka\u017cdy wariant ma w\u0142asn\u0105 sum\u0119 z monta\u017cem. Pozycje widoczne wy\u017cej id\u0105 z Twoimi poprawkami, pozosta\u0142e wprost z wyceny. Wykluczone nie trafiaj\u0105 do PDF."),
+        simplDisc.en&&(+simplDisc.val)>0?ce("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:10}},
+          ce("span",{style:{fontSize:13,color:"var(--t2)"}},"Rabat w:"),
+          ce("select",{value:simplDiscScope,onChange:function(ev){setSimplDiscField("scope",ev.target.value);},style:Object.assign({},S.input,S.inputSm,{width:"auto"})},
+            ce("option",{value:"all"},"ka\u017cdym wariancie"),
+            simplVariantNames.map(function(l){return ce("option",{key:l,value:l},"tylko Wariant "+l);})
+          )
+        ):null,
+        ce("div",{style:{display:"flex",gap:10,flexWrap:"wrap"}},
+          ce(UiBtn,{variant:"outline",onClick:doSimplPreviewBoth,icon:"\uD83D\uDC41\uFE0F",style:{minHeight:52}},"Podgl\u0105d \u2014 "+simplBothLabel),
+          ce(UiBtn,{variant:"primary",onClick:doSimplMailBoth,icon:"\u2709\uFE0F",style:{minHeight:52}},"Wy\u015blij "+simplBothLabel)
+        )
+      ):null
     );
   }
   else if(screen==="sewingPreview"&&curClient){

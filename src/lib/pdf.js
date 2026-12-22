@@ -6,7 +6,7 @@ import {
   BANNER_PDF_G, FABRICS, LOGO_PDF_G, PROD_TYPES, karniszBrandLabel,
   SELLER, hardwareRoomLabel, buildFabricRows, buildSewingRows, sewFabKind, calc,
   getPDFOfferNumber, getPanelsForProd, makeTableHTML, mg,
-  openPDFWindow, pdfStyles, resolvePDFAssets, roundTo10
+  openPDFWindow, pdfStyles, resolvePDFAssets, roundTo10, rowsTotal
 } from '../constants/data.js';
 
 // Lista dostawców tkanin dla klienta — do wygenerowania osobnego PDF na każdego.
@@ -466,6 +466,47 @@ export function buildSimplifiedRows(client,selection,comm){
   return roomsData;
 }
 
+// ── Wysyłka kilku wariantów w jednym PDF ─────────────────────────────────────
+// groups = buildSimplifiedGroups(client), sel = wybór z ekranu podglądu.
+// Zwraca [{label:"A",sel:{...}}, ...] — po jednym wyborze na każdą literę wariantu.
+// Pozycje wykluczone zostają wykluczone; grupa bez danej litery zostaje przy
+// wariancie zaznaczonym na ekranie. Mniej niż 2 litery → [] (nie ma czego łączyć).
+export function simplifiedVariantSelections(groups,sel){
+  var slots=[];
+  (groups||[]).forEach(function(item){
+    if(item.type==="roomVariant"){slots.push({key:"rv__"+item.grpId,options:item.rooms});return;}
+    item.order.forEach(function(key){
+      var g=item.groups[key];
+      if(g.isVariant)slots.push({key:item.room.id+"__"+key,options:g.wins});
+    });
+  });
+  slots=slots.filter(function(s){return !!sel[s.key];});
+  var labels=[];
+  slots.forEach(function(s){s.options.forEach(function(o){
+    if(o.variantLabel&&labels.indexOf(o.variantLabel)<0)labels.push(o.variantLabel);
+  });});
+  if(labels.length<2)return [];
+  return labels.sort().map(function(label){
+    var next=Object.assign({},sel);
+    slots.forEach(function(s){
+      var hit=s.options.find(function(o){return o.variantLabel===label;});
+      if(hit)next[s.key]=hit.id;
+    });
+    return {label:label,sel:next};
+  });
+}
+
+// Okna widoczne na ekranie podglądu biorą ręcznie poprawione etykiety i ceny
+// również wtedy, gdy trafiają do drugiego wariantu (to samo pomieszczenie+okno).
+export function mergeEditedRows(computed,edited){
+  var map={};
+  (edited||[]).forEach(function(rd){rd.windows.forEach(function(wd){map[rd.roomId+"__"+wd.winId]=wd;});});
+  return (computed||[]).map(function(rd){
+    var windows=rd.windows.map(function(wd){return map[rd.roomId+"__"+wd.winId]||wd;});
+    return Object.assign({},rd,{windows:windows,total:rowsTotal([{windows:windows}])});
+  });
+}
+
 // "Ukryty rabat": rozkłada kwotę rabatu proporcjonalnie na ceny pozycji, tak żeby
 // suma w PDF była już po rabacie, a sam rabat nie był nigdzie wyszczególniony.
 export function spreadDiscountOnRows(roomsData,discount){
@@ -495,7 +536,9 @@ export function spreadDiscountOnRows(roomsData,discount){
 
 // Renderuje HTML "Wyceny uproszczonej" z już gotowej (ewentualnie ręcznie
 // doedytowanej na ekranie podglądu) struktury pokój -> okno -> pozycje.
-export function buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUntil,titleSuffix,discount,visitFee){
+// Treść jednej wyceny: pomieszczenia + montaż/rabat/suma. Wspólna dla PDF z jednym
+// wariantem i dla PDF z kilkoma wariantami. null = brak pozycji.
+function simplifiedBody(roomsData,montaz,discount,visitFee){
   montaz=montaz||0;
   // Rabat i koszt wizyty pomiarowej — kwoty odejmowane od całości, tak samo jak
   // w wycenie szczegółowej (_offerPDFHtmlCore w constants/data.js).
@@ -505,11 +548,6 @@ export function buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUnti
   var montazInputValue=montaz.mode?montaz.value:montaz;
   montaz=montazMode==="amount"?0:montazInputValue;
   if(!roomsData||!roomsData.length)return null;
-  var now=new Date();var dateStr=now.toLocaleDateString("pl-PL");
-  var validDate=((validUntil instanceof Date)&&!isNaN(validUntil))?validUntil:new Date(now.getTime()+30*24*60*60*1000);var validStr=validDate.toLocaleDateString("pl-PL");
-  var offerNo=getPDFOfferNumber(client);
-  titleSuffix=titleSuffix||"";
-
   var grandTotal=0;
   var roomSections=roomsData.map(function(rd){
     var winBodies=rd.windows.map(function(wd){
@@ -535,6 +573,23 @@ export function buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUnti
   var totalWithMontaz=hasMontaz?roundTo10(grandTotal+montazVal):roundTo10(grandTotal);
   var finalTotal=Math.max(0,roundTo10(totalWithMontaz-deduction));
 
+  var totals=
+    (hasMontaz?"<div style=\"margin-top:6mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:3mm;\"><span style=\"font-size:12px;color:#1a1a18;\">Monta\u017c dekoracji okiennych ("+(montazMode==="amount"?montazVal.toFixed(2).replace(".",",")+" zł":Math.round(montaz*100)+"%")+"):</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">"+montazVal+" z\u0142</span></div>":"")
+    +(hasMontaz?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#e8e8e4;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#555;font-weight:600;\">\u0141\u0105cznie bez monta\u017cu:</span><span style=\"font-size:14px;font-weight:700;color:#555;\">"+roundTo10(grandTotal)+" z\u0142</span></div>":"")
+    +(discount>0?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#1a1a18;\">Przyznany rabat:</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">\u2212"+discount+" z\u0142</span></div>":"")
+    +(visitFee>0?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#1a1a18;\">Koszt wizyty (odliczony od zam\u00f3wienia):</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">\u2212"+visitFee+" z\u0142</span></div>":"")
+    +"<div style=\"margin-top:"+((hasMontaz||deduction>0)?"0":"6mm")+";padding:12px 16px;background:#1a1a18;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\">"
+    +"<span style=\"font-size:13px;color:#fff;letter-spacing:0.04em;\">"+(hasMontaz?"\u0141\u0105cznie z monta\u017cem":"\u0141\u0105cznie ca\u0142a realizacja")+"</span>"
+    +"<span style=\"font-size:20px;font-weight:700;color:#fff;\">"+finalTotal+" z\u0142</span></div>";
+  return {rooms:roomSections,totals:totals};
+}
+
+// Wspólna rama dokumentu: baner, logo, numer oferty, stopka.
+function simplifiedDoc(client,validUntil,titleSuffix,content){
+  var now=new Date();var dateStr=now.toLocaleDateString("pl-PL");
+  var validDate=((validUntil instanceof Date)&&!isNaN(validUntil))?validUntil:new Date(now.getTime()+30*24*60*60*1000);var validStr=validDate.toLocaleDateString("pl-PL");
+  var offerNo=getPDFOfferNumber(client);
+  titleSuffix=titleSuffix||"";
   var h="<!DOCTYPE html><html lang=\"pl\"><head><meta charset=\"UTF-8\"><title>"+client.name+" - Oferta Ara\u017c. Okiennych"+titleSuffix+"</title>"+pdfStyles()+"</head><body>"
     +"<div style=\"text-align:center;margin-bottom:8mm;line-height:0;\"><img src=\""+BANNER_PDF_G+"\" style=\"width:520px;max-width:100%;height:auto;display:inline-block;\" alt=\"\"/></div>"
     +"<div class=\"header\" style=\"padding-top:2mm;\">"
@@ -542,24 +597,40 @@ export function buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUnti
     +"<div style=\"text-align:right\"><div style=\"font-size:18px;font-weight:700\">Oferta nr "+offerNo+titleSuffix+"</div>"
     +"<div style=\"font-size:10px;color:#1a1a18;font-weight:600;margin-top:2px;\">"+client.name+"</div>"
     +"<div style=\"font-size:9px;color:#6b6b66;margin-top:4px\">Data: "+dateStr+" &nbsp;|&nbsp; Wa\u017cne do: "+validStr+"</div></div></div>"
-    +roomSections
-    +(hasMontaz?"<div style=\"margin-top:6mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:3mm;\"><span style=\"font-size:12px;color:#1a1a18;\">Monta\u017c dekoracji okiennych ("+(montazMode==="amount"?montazVal.toFixed(2).replace(".",",")+" zł":Math.round(montaz*100)+"%")+"):</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">"+montazVal+" z\u0142</span></div>":"")
-    +(hasMontaz?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#e8e8e4;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#555;font-weight:600;\">\u0141\u0105cznie bez monta\u017cu:</span><span style=\"font-size:14px;font-weight:700;color:#555;\">"+roundTo10(grandTotal)+" z\u0142</span></div>":"")
-    +(discount>0?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#1a1a18;\">Przyznany rabat:</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">\u2212"+discount+" z\u0142</span></div>":"")
-    +(visitFee>0?"<div style=\"margin-bottom:3mm;padding:10px 14px;background:#f5ede0;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:#1a1a18;\">Koszt wizyty (odliczony od zam\u00f3wienia):</span><span style=\"font-size:14px;font-weight:700;color:#1a1a18;\">\u2212"+visitFee+" z\u0142</span></div>":"")
-    +"<div style=\"margin-top:"+((hasMontaz||deduction>0)?"0":"6mm")+";padding:12px 16px;background:#1a1a18;border-radius:8px;display:flex;justify-content:space-between;align-items:center;\">"
-    +"<span style=\"font-size:13px;color:#fff;letter-spacing:0.04em;\">"+(hasMontaz?"\u0141\u0105cznie z monta\u017cem":"\u0141\u0105cznie ca\u0142a realizacja")+"</span>"
-    +"<span style=\"font-size:20px;font-weight:700;color:#fff;\">"+finalTotal+" z\u0142</span></div>"
+    +content
     +"<div class=\"footer\"><span>"+SELLER.name+" | "+SELLER.city+"</span><span>"+offerNo+"</span></div>"
     +"</body></html>";
   return h;
+}
+
+// Renderuje HTML "Wyceny uproszczonej" z już gotowej (ewentualnie ręcznie
+// doedytowanej na ekranie podglądu) struktury pokój -> okno -> pozycje.
+export function buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUntil,titleSuffix,discount,visitFee){
+  var body=simplifiedBody(roomsData,montaz,discount,visitFee);
+  if(!body)return null;
+  return simplifiedDoc(client,validUntil,titleSuffix,body.rooms+body.totals);
+}
+
+// Jeden PDF z kilkoma wariantami, każdy z własną sumą (nie sumujemy ich razem).
+// variants: [{label,rows,montaz,discount,visitFee}]
+export function buildSimplifiedVariantsPDFHtml(client,variants,validUntil){
+  var parts=(variants||[]).map(function(v){
+    var body=simplifiedBody(v.rows,v.montaz,v.discount,v.visitFee);
+    if(!body)return "";
+    var heading="<div style=\"margin:8mm 0 5mm;padding:8px 14px;border:2px solid #1a1a18;border-radius:8px;font-size:15px;font-weight:700;color:#1a1a18;letter-spacing:0.06em;text-transform:uppercase;text-align:center;\">Wariant "+v.label+"</div>";
+    // Nagłówek w jednym bloku z pierwszym pomieszczeniem, a sumy w jednym bloku —
+    // żeby podział stron ich nie rozrywał (htmlToPdfBase64 tnie między blokami).
+    return body.rooms.replace(/^<div[^>]*>/,function(open){return open+heading;})+"<div>"+body.totals+"</div>";
+  }).filter(Boolean);
+  if(!parts.length)return null;
+  return simplifiedDoc(client,validUntil,"",parts.join(""));
 }
 
 export function generateSimplifiedPDFFromRows(client,roomsData,montaz,validUntil,titleSuffix,discount,visitFee){
   var html=buildSimplifiedPDFHtmlFromRows(client,roomsData,montaz,validUntil,titleSuffix,discount,visitFee);
   if(!html){alert("Brak pozycji do wyceny.");return;}
   var offerNo=getPDFOfferNumber(client);
-  var offerTotal=(roomsData||[]).reduce(function(a,rd){return a+(+rd.total||0);},0);
+  var offerTotal=rowsTotal(roomsData);
   // Kwota zapisywana w offers.total_gross musi zawierać montaż — inaczej faktura
   // wystawiana "na podstawie oferty" (ScreenInvoices.applyOfferAmount liczy % od
   // total_gross) nie doliczy montażu, mimo że PDF oferty go pokazuje. Ta sama
